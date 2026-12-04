@@ -29,6 +29,7 @@ const (
 	PurposeAccess  = "access"
 	PurposeRefresh = "refresh"
 	PurposePDF     = "pdf"
+	PurposeFile    = "file"
 )
 
 // Claims is the access-token payload.
@@ -97,6 +98,12 @@ func (m *Manager) Refresh(userID string, role Role) (token, hash string, expires
 // Needed because <iframe>/<embed> cannot send an Authorization header.
 func (m *Manager) PDFToken(userID, scriptID string) (string, error) {
 	return m.sign(Claims{UserID: userID, Purpose: PurposePDF, ScriptID: scriptID}, 10*time.Minute)
+}
+
+// FileToken authorises one class-test file (question paper or answer) for a
+// short window. resource names the file, e.g. "q:<test id>" or "a:<submission id>".
+func (m *Manager) FileToken(userID, resource string) (string, error) {
+	return m.sign(Claims{UserID: userID, Purpose: PurposeFile, ScriptID: resource}, 10*time.Minute)
 }
 
 // Parse validates signature, issuer, purpose and expiry.

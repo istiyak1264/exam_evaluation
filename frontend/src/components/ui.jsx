@@ -4,8 +4,9 @@ export function Badge({ status }) {
   const map = {
     RESOLVED: 'ok', REGISTERED: '', ASSIGNED: 'info', EVAL_PENDING: 'warn',
     THIRD_REVIEW: 'warn', WITHDRAWN: 'danger', OPEN: 'warn', UPHELD: 'ok', DISMISSED: 'danger',
+    DRAFT: '', CLOSED: 'info', PENDING: 'info', DONE: 'ok', FAILED: 'danger',
   }
-  const label = status.replace(/_/g, ' ').toLowerCase()
+  const label = (status ?? '').replace(/_/g, ' ').toLowerCase()
   return <span className={`badge ${map[status] ?? ''}`}>{label}</span>
 }
 

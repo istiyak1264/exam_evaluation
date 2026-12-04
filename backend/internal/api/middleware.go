@@ -160,6 +160,14 @@ func (l *loginLimiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	cut := time.Now().Add(-l.window)
+	// Forget idle keys now and then so the map cannot grow without bound.
+	if len(l.hits) > 1000 {
+		for k, ts := range l.hits {
+			if len(ts) == 0 || !ts[len(ts)-1].After(cut) {
+				delete(l.hits, k)
+			}
+		}
+	}
 	kept := l.hits[key][:0]
 	for _, t := range l.hits[key] {
 		if t.After(cut) {

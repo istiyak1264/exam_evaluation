@@ -28,6 +28,13 @@ type Config struct {
 	BootstrapPass   string
 	BootstrapName   string
 	TrustedProxyHdr bool
+	// Class-test AI marking. AIEnabled is true when an API key is configured
+	// (or AI_GRADING=on, for credentials the SDK finds on its own).
+	AIEnabled     bool
+	AIAPIKey      string
+	AIModel       string
+	AIEffort      string
+	ClassFileMaxB int64
 }
 
 func env(key, def string) string {
@@ -56,6 +63,20 @@ func Load() (*Config, error) {
 		BootstrapEmail: env("BOOTSTRAP_ADMIN_EMAIL", ""),
 		BootstrapPass:  env("BOOTSTRAP_ADMIN_PASSWORD", ""),
 		BootstrapName:  env("BOOTSTRAP_ADMIN_NAME", "Administrator"),
+		// Only trust X-Forwarded-For when a known proxy sits in front.
+		TrustedProxyHdr: env("TRUST_PROXY_HEADERS", "false") == "true",
+		AIAPIKey:        env("ANTHROPIC_API_KEY", ""),
+		AIModel:         env("AI_MODEL", "claude-opus-5-5"),
+		AIEffort:        env("AI_EFFORT", "high"),
+		ClassFileMaxB:   int64(atoi(env("CLASS_TEST_MAX_FILE_MB", "15"), 15)) << 20,
+	}
+	switch strings.ToLower(env("AI_GRADING", "auto")) {
+	case "on", "true":
+		c.AIEnabled = true
+	case "off", "false":
+		c.AIEnabled = false
+	default:
+		c.AIEnabled = c.AIAPIKey != ""
 	}
 	for _, o := range strings.Split(env("ALLOWED_ORIGINS", "http://localhost:5173"), ",") {
 		if o = strings.TrimSpace(o); o != "" {

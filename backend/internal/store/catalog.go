@@ -224,7 +224,7 @@ func (s *Store) CreateCourse(ctx context.Context, catalogID, sessionID string, i
 func (s *Store) ListCourses(ctx context.Context, sessionID string) ([]models.Course, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT c.id, c.code, c.title, c.credit, c.session_id, ses.name, c.max_marks, c.pass_marks,
-		       u.full_name, c.is_active, c.created_at,
+		       u.full_name, c.instructor_id, c.is_active, c.created_at,
 		       (SELECT COUNT(*) FROM scripts sc WHERE sc.course_id = c.id)
 		FROM courses c
 		JOIN academic_sessions ses ON ses.id = c.session_id
@@ -239,7 +239,7 @@ func (s *Store) ListCourses(ctx context.Context, sessionID string) ([]models.Cou
 	for rows.Next() {
 		var m models.Course
 		if err := rows.Scan(&m.ID, &m.Code, &m.Title, &m.Credit, &m.SessionID, &m.Session, &m.MaxMarks, &m.PassMarks,
-			&m.Instructor, &m.IsActive, &m.CreatedAt, &m.ScriptCount); err != nil {
+			&m.Instructor, &m.InstructorID, &m.IsActive, &m.CreatedAt, &m.ScriptCount); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -259,13 +259,27 @@ func (s *Store) DeleteCourse(ctx context.Context, id string) error {
 	return nil
 }
 
+// SetCourseInstructor appoints (or clears, with nil) the teacher of a course.
+func (s *Store) SetCourseInstructor(ctx context.Context, id string, instructor *string) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE courses SET instructor_id = ? WHERE id = ?`, instructor, id)
+	if err != nil {
+		return mapErr(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if _, err := s.CourseByID(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // CourseByID loads one course.
 func (s *Store) CourseByID(ctx context.Context, id string) (*models.Course, error) {
 	var m models.Course
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT id, code, title, credit, session_id, max_marks, pass_marks, is_active, created_at
+		SELECT id, code, title, credit, session_id, max_marks, pass_marks, instructor_id, is_active, created_at
 		FROM courses WHERE id = ?`, id).
-		Scan(&m.ID, &m.Code, &m.Title, &m.Credit, &m.SessionID, &m.MaxMarks, &m.PassMarks, &m.IsActive, &m.CreatedAt)
+		Scan(&m.ID, &m.Code, &m.Title, &m.Credit, &m.SessionID, &m.MaxMarks, &m.PassMarks, &m.InstructorID, &m.IsActive, &m.CreatedAt)
 	if err != nil {
 		return nil, mapErr(err)
 	}

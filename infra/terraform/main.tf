@@ -563,6 +563,8 @@ resource "aws_ecs_task_definition" "backend" {
       { name = "S3_BUCKET", value = aws_s3_bucket.scripts.id },
       { name = "S3_REGION", value = var.region },
       { name = "COOKIE_SECURE", value = "true" },
+      # Behind the ALB, which appends the client address to X-Forwarded-For.
+      { name = "TRUST_PROXY_HEADERS", value = "true" },
       { name = "ALLOWED_ORIGINS", value = "https://${var.project}.example" },
       { name = "MAX_UPLOAD_MB", value = "25" },
     ]

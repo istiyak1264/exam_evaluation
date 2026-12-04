@@ -16,6 +16,7 @@ import (
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
 	"github.com/istiyak/exam-evaluation/internal/grading"
+	"github.com/istiyak/exam-evaluation/internal/models"
 	"github.com/istiyak/exam-evaluation/internal/store"
 )
 
@@ -43,10 +44,29 @@ func (s *Server) handleGetScript(w http.ResponseWriter, r *http.Request) {
 			mapStoreErr(w, err)
 			return
 		}
+		// Marking is independent: until this examiner has submitted, they see
+		// no other examiner's mark, and never another examiner's name.
+		marked := false
+		for _, m := range sc.Marks {
+			if m.Slot == slot {
+				marked = true
+			}
+		}
+		marks := []models.Mark{}
+		for _, m := range sc.Marks {
+			if marked || m.Slot == slot {
+				m.EvaluatorName = ""
+				marks = append(marks, m)
+			}
+		}
 		out := map[string]any{
 			"id": sc.ID, "script_code": sc.Code, "status": sc.Status,
 			"course_code": sc.CourseCode, "course_title": sc.CourseTitle, "max_marks": sc.MaxMarks,
-			"page_count": sc.PageCount, "marks": sc.Marks, "final_marks": sc.FinalMarks, "my_slot": slot, "method": sc.Method,
+			"page_count": sc.PageCount, "marks": marks, "my_slot": slot,
+		}
+		if marked {
+			out["final_marks"] = sc.FinalMarks
+			out["method"] = sc.Method
 		}
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -71,6 +91,16 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 	course, err := s.DB.CourseByID(r.Context(), courseID)
 	if err != nil {
 		mapStoreErr(w, err)
+		return
+	}
+
+	student, err := s.DB.StudentByID(r.Context(), studentID)
+	if err != nil {
+		mapStoreErr(w, err)
+		return
+	}
+	if student.SessionID != course.SessionID {
+		writeErr(w, http.StatusUnprocessableEntity, "the student and the course belong to different sessions")
 		return
 	}
 
@@ -138,19 +168,58 @@ type countingWriter struct{ n int64 }
 func (c *countingWriter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
 
 // pageCounter estimates page count from "/Type /Page" tokens without a parser.
-type pageCounter struct{ seen, pages int }
+// It keeps a short tail of the previous chunk so a token split across two
+// writes is still seen exactly once.
+type pageCounter struct {
+	tail  []byte
+	pages int
+}
+
+var pageTok = []byte("/Type")
 
 func (p *pageCounter) Write(b []byte) (int, error) {
-	for _, tok := range bytes.Split(b, []byte("/Type")) {
-		p.seen++
-		if bytes.Contains(tok, []byte("/Page")) && !bytes.Contains(tok, []byte("/Pages")) {
+	buf := append(p.tail, b...)
+	// Scan all complete tokens; leave the last 16 bytes for the next chunk.
+	limit := len(buf) - 16
+	i := 0
+	for {
+		j := bytes.Index(buf[i:], pageTok)
+		if j < 0 || i+j > limit {
+			break
+		}
+		rest := bytes.TrimLeft(buf[i+j+len(pageTok):], " \r\n\t")
+		if bytes.HasPrefix(rest, []byte("/Page")) && !bytes.HasPrefix(rest, []byte("/Pages")) {
 			p.pages++
 		}
+		i += j + len(pageTok)
 	}
+	if limit < i {
+		limit = i
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	p.tail = append([]byte(nil), buf[limit:]...)
 	return len(b), nil
 }
 
-func (p *pageCounter) count() int { return p.pages }
+func (p *pageCounter) count() int {
+	// Flush the tail: whatever is left is the end of the file.
+	tail := p.tail
+	p.tail = nil
+	for {
+		j := bytes.Index(tail, pageTok)
+		if j < 0 {
+			break
+		}
+		rest := bytes.TrimLeft(tail[j+len(pageTok):], " \r\n\t")
+		if bytes.HasPrefix(rest, []byte("/Page")) && !bytes.HasPrefix(rest, []byte("/Pages")) {
+			p.pages++
+		}
+		tail = tail[j+len(pageTok):]
+	}
+	return p.pages
+}
 
 type assignReq struct {
 	FirstEvaluatorID  string `json:"first_evaluator_id"`
@@ -166,6 +235,12 @@ func (s *Server) handleAssignPair(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnprocessableEntity, "both evaluator ids are required")
 		return
 	}
+	for _, id := range []string{req.FirstEvaluatorID, req.SecondEvaluatorID} {
+		if err := s.checkEvaluator(r, id); err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+	}
 	if err := s.DB.AssignPair(r.Context(), r.PathValue("id"), req.FirstEvaluatorID, req.SecondEvaluatorID, userFrom(r.Context()).ID); err != nil {
 		mapStoreErr(w, err)
 		return
@@ -174,6 +249,18 @@ func (s *Server) handleAssignPair(w http.ResponseWriter, r *http.Request) {
 		"first": req.FirstEvaluatorID, "second": req.SecondEvaluatorID,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// checkEvaluator makes sure an appointment goes to an active examiner account.
+func (s *Server) checkEvaluator(r *http.Request, id string) error {
+	u, err := s.DB.UserByID(r.Context(), id)
+	if err != nil {
+		return errors.New("examiner account not found")
+	}
+	if u.Role != string(auth.RoleEvaluator) || !u.IsActive {
+		return errors.New("examiners must be active evaluator accounts")
+	}
+	return nil
 }
 
 type assignThirdReq struct {
@@ -187,6 +274,10 @@ func (s *Server) handleAssignThird(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.EvaluatorID == "" {
 		writeErr(w, http.StatusUnprocessableEntity, "evaluator_id is required")
+		return
+	}
+	if err := s.checkEvaluator(r, req.EvaluatorID); err != nil {
+		writeErr(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	if err := s.DB.AssignThird(r.Context(), r.PathValue("id"), req.EvaluatorID, userFrom(r.Context()).ID); err != nil {
@@ -255,8 +346,8 @@ func (s *Server) handleQueue(w http.ResponseWriter, r *http.Request) {
 }
 
 type overrideReq struct {
-	Score float64 `json:"score"`
-	Note  string  `json:"note"`
+	Score *float64 `json:"score"`
+	Note  string   `json:"note"`
 }
 
 func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
@@ -264,16 +355,21 @@ func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.Score < 0 || req.Score > 100 {
-		writeErr(w, http.StatusUnprocessableEntity, "score must be 0-100")
+	sc, err := s.DB.ScriptByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		mapStoreErr(w, err)
 		return
 	}
-	if err := s.DB.OverrideResult(r.Context(), r.PathValue("id"), req.Score, userFrom(r.Context()).ID, req.Note); err != nil {
+	if req.Score == nil || *req.Score < 0 || *req.Score > sc.MaxMarks {
+		writeErr(w, http.StatusUnprocessableEntity, "score must be between 0 and "+trimZero(sc.MaxMarks))
+		return
+	}
+	if err := s.DB.OverrideResult(r.Context(), sc.ID, *req.Score, userFrom(r.Context()).ID, req.Note); err != nil {
 		s.log().Error("override failed", "err", err)
 		mapStoreErr(w, err)
 		return
 	}
-	s.audit(r, "RESULT_OVERRIDE", "script", r.PathValue("id"), map[string]any{"score": req.Score, "note": req.Note})
+	s.audit(r, "RESULT_OVERRIDE", "script", sc.ID, map[string]any{"score": *req.Score, "note": req.Note})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -313,8 +409,8 @@ func (s *Server) handlePDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.DB.UserByID(r.Context(), claims.UserID)
-	if err != nil {
-		writeErr(w, http.StatusUnauthorized, "unknown user")
+	if err != nil || !u.IsActive {
+		writeErr(w, http.StatusUnauthorized, "unknown or inactive user")
 		return
 	}
 	if u.Role == string(auth.RoleStudent) {

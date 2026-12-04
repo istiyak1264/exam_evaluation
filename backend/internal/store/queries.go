@@ -138,13 +138,15 @@ func (s *Store) MarksForScript(ctx context.Context, scriptID string) ([]models.M
 // ---------- challenges ----------
 
 func (s *Store) CreateChallenge(ctx context.Context, scriptID, studentID, reason string) (*models.Challenge, error) {
-	var open int
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE script_id = ? AND status = 'OPEN'`,
-		scriptID).Scan(&open); err != nil {
+	// One challenge per script: once decided, a dismissed challenge cannot be
+	// re-raised to try again.
+	var existing int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE script_id = ?`,
+		scriptID).Scan(&existing); err != nil {
 		return nil, err
 	}
-	if open > 0 {
-		return nil, fmt.Errorf("%w: an open challenge already exists", ErrConflict)
+	if existing > 0 {
+		return nil, fmt.Errorf("%w: this script has already been challenged", ErrConflict)
 	}
 	id := newID()
 	if _, err := s.DB.ExecContext(ctx, `
@@ -238,8 +240,14 @@ func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
 
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE status = 'OPEN'`).Scan(&st.Challenges)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM results`).Scan(&st.Resolved)
+	// A script "went to third review" if it is there now or was resolved by a
+	// third examiner; counting only the current status undercounted.
 	var third, total int
-	_ = s.DB.QueryRowContext(ctx, `SELECT SUM(status = 'THIRD_REVIEW'), COUNT(*) FROM scripts`).Scan(&third, &total)
+	_ = s.DB.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(sc.status = 'THIRD_REVIEW' OR EXISTS(
+		         SELECT 1 FROM script_assignments sa WHERE sa.script_id = sc.id AND sa.slot = 'THIRD')), 0),
+		       COUNT(*)
+		FROM scripts sc`).Scan(&third, &total)
 	if total > 0 {
 		st.ThirdRate = float64(third) / float64(total) * 100
 	}
@@ -249,4 +257,22 @@ func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
 		st.Averages = avg.Float64
 	}
 	return st, nil
+}
+
+// AssignedScriptIDs lists the scripts an evaluator holds a slot on.
+func (s *Store) AssignedScriptIDs(ctx context.Context, evaluatorID string) (map[string]bool, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT script_id FROM script_assignments WHERE evaluator_id = ?`, evaluatorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }

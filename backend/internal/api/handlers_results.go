@@ -4,6 +4,8 @@ import (
 	"encoding/csv"
 	"net/http"
 	"strings"
+
+	"github.com/istiyak/exam-evaluation/internal/auth"
 )
 
 // handleSearch is the registrar/hall-team retrieval screen.
@@ -15,6 +17,30 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		s.log().Error("search failed", "err", err)
 		mapStoreErr(w, err)
 		return
+	}
+	// Examiners are blind: they find only scripts appointed to them, without
+	// the student's identity (searching by name would otherwise unmask them).
+	if u := userFrom(r.Context()); u.Role == string(auth.RoleEvaluator) {
+		mine, err := s.DB.AssignedScriptIDs(r.Context(), u.ID)
+		if err != nil {
+			mapStoreErr(w, err)
+			return
+		}
+		needle := strings.ToUpper(strings.TrimSpace(q.Get("q")))
+		kept := rows[:0]
+		for _, row := range rows {
+			if !mine[row.ScriptID] {
+				continue
+			}
+			// Match the cover-sheet code only, so a name search reveals nothing.
+			if needle != "" && !strings.Contains(strings.ToUpper(row.Code), needle) {
+				continue
+			}
+			row.StudentID, row.StudentNo, row.StudentName = "", "", ""
+			row.Challenge = nil
+			kept = append(kept, row)
+		}
+		rows = kept
 	}
 	s.audit(r, "RESULT_SEARCH", "result", "", map[string]any{"q": q.Get("q")})
 	writeJSON(w, http.StatusOK, map[string]any{"results": rows, "count": len(rows)})

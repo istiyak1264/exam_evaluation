@@ -42,18 +42,19 @@ type Student struct {
 }
 
 type Course struct {
-	ID          string    `json:"id"`
-	Code        string    `json:"code"`
-	Title       string    `json:"title"`
-	Credit      float64   `json:"credit"`
-	SessionID   string    `json:"session_id"`
-	Session     string    `json:"session,omitempty"`
-	MaxMarks    float64   `json:"max_marks"`
-	PassMarks   float64   `json:"pass_marks"`
-	Instructor  *string   `json:"instructor_name,omitempty"`
-	IsActive    bool      `json:"is_active"`
-	CreatedAt   time.Time `json:"created_at"`
-	ScriptCount int       `json:"script_count"`
+	ID           string    `json:"id"`
+	Code         string    `json:"code"`
+	Title        string    `json:"title"`
+	Credit       float64   `json:"credit"`
+	SessionID    string    `json:"session_id"`
+	Session      string    `json:"session,omitempty"`
+	MaxMarks     float64   `json:"max_marks"`
+	PassMarks    float64   `json:"pass_marks"`
+	Instructor   *string   `json:"instructor_name,omitempty"`
+	InstructorID *string   `json:"instructor_id,omitempty"`
+	IsActive     bool      `json:"is_active"`
+	CreatedAt    time.Time `json:"created_at"`
+	ScriptCount  int       `json:"script_count"`
 }
 
 // Mark is one evaluator's submission. Slot hides which examiner is which.
@@ -156,4 +157,61 @@ type Stats struct {
 	Resolved   int            `json:"results_resolved"`
 	ThirdRate  float64        `json:"third_review_rate"`
 	Averages   float64        `json:"average_final_marks"`
+}
+
+// ClassTest is a short test a course teacher sets and marks.
+type ClassTest struct {
+	ID               string     `json:"id"`
+	CourseID         string     `json:"course_id"`
+	CourseCode       string     `json:"course_code"`
+	CourseTitle      string     `json:"course_title"`
+	SessionID        string     `json:"session_id"`
+	Session          string     `json:"session"`
+	Title            string     `json:"title"`
+	Instructions     *string    `json:"instructions,omitempty"`
+	QuestionText     *string    `json:"question_text,omitempty"`
+	HasQuestionFile  bool       `json:"has_question_file"`
+	QuestionFileType *string    `json:"question_file_type,omitempty"`
+	ModelAnswer      *string    `json:"model_answer,omitempty"`
+	TotalMarks       float64    `json:"total_marks"`
+	DueAt            *time.Time `json:"due_at,omitempty"`
+	Status           string     `json:"status"`
+	Published        bool       `json:"results_published"`
+	CreatedByName    *string    `json:"created_by_name,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+	Submissions      int        `json:"submission_count"`
+	Evaluated        int        `json:"evaluated_count"`
+	// Student view only.
+	MySubmission *ClassSubmission `json:"my_submission,omitempty"`
+
+	QuestionFileKey *string `json:"-"`
+}
+
+// ClassSubmission is one student's answer and its marks.
+type ClassSubmission struct {
+	ID              string     `json:"id"`
+	TestID          string     `json:"test_id"`
+	StudentID       string     `json:"student_id"`
+	StudentNo       string     `json:"student_no,omitempty"`
+	StudentName     string     `json:"student_name,omitempty"`
+	AnswerText      *string    `json:"answer_text,omitempty"`
+	HasAnswerFile   bool       `json:"has_answer_file"`
+	AnswerFileType  *string    `json:"answer_file_type,omitempty"`
+	SubmittedAt     time.Time  `json:"submitted_at"`
+	AIStatus        string     `json:"ai_status"`
+	AIScore         *float64   `json:"ai_score,omitempty"`
+	AIFeedback      *string    `json:"ai_feedback,omitempty"`
+	AIFlagged       bool       `json:"ai_flagged"`
+	AIError         *string    `json:"ai_error,omitempty"`
+	AIModel         *string    `json:"ai_model,omitempty"`
+	AIEvaluatedAt   *time.Time `json:"ai_evaluated_at,omitempty"`
+	TeacherScore    *float64   `json:"teacher_score,omitempty"`
+	TeacherFeedback *string    `json:"teacher_feedback,omitempty"`
+	TeacherName     *string    `json:"teacher_name,omitempty"`
+	TeacherAt       *time.Time `json:"teacher_evaluated_at,omitempty"`
+	// FinalScore is the teacher's mark when there is one, otherwise the AI's.
+	FinalScore  *float64 `json:"final_score,omitempty"`
+	FinalSource string   `json:"final_source,omitempty"` // TEACHER | AI | ""
+
+	AnswerFileKey *string `json:"-"`
 }

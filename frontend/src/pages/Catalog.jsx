@@ -95,6 +95,8 @@ export default function Catalog() {
   const courses = useFetch(() => api.courses(sessionId), [sessionId])
   const students = useFetch(() => api.students('', sessionId), [sessionId])
   const portalUsers = useFetch(() => api.users('STUDENT'), [])
+  const staff = useFetch(() => api.users(), [])
+  const teachers = (staff.data?.users ?? []).filter((u) => u.is_active && (u.role === 'EVALUATOR' || u.role === 'ADMIN'))
   const catalog = useFetch(() => api.courseCatalog(), [])
   const [msg, setMsg] = useState(null)
   const [sesName, setSesName] = useState('')
@@ -200,13 +202,24 @@ export default function Catalog() {
         {courses.data?.courses.length === 0 && <Empty>No courses in this view.</Empty>}
         {courses.data && courses.data.courses.length > 0 && (
           <table>
-            <thead><tr><th>Code</th><th>Title</th><th>Credit</th><th>Scripts</th><th /></tr></thead>
+            <thead><tr><th>Code</th><th>Title</th><th>Credit</th><th>Teacher</th><th>Scripts</th><th /></tr></thead>
             <tbody>
               {courses.data.courses.map((c) => (
                 <tr key={c.id}>
                   <td className="mono">{c.code}</td>
                   <td>{c.title}</td>
                   <td className="mono">{c.credit}</td>
+                  <td>
+                    <select
+                      aria-label={`Teacher of ${c.code}`}
+                      value={c.instructor_id ?? ''}
+                      onChange={(e) => void run(() => api.setCourseTeacher(c.id, e.target.value), e.target.value ? `Teacher appointed to ${c.code}.` : `Teacher removed from ${c.code}.`)}
+                      style={{ padding: '.35rem', border: '1px solid var(--line)', borderRadius: 6, maxWidth: 200 }}
+                    >
+                      <option value="">— none —</option>
+                      {teachers.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                    </select>
+                  </td>
                   <td>{c.script_count}</td>
                   <td><button className="btn sm danger" onClick={() => removeCourse(c)}>Delete</button></td>
                 </tr>

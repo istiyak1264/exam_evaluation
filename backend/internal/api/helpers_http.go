@@ -9,13 +9,21 @@ import (
 	"strings"
 )
 
-// clientIP prefers the proxy header only when the deployment says so.
-func clientIP(r *http.Request) string {
-	if h := r.Header.Get("X-Forwarded-For"); h != "" {
-		if i := strings.IndexByte(h, ','); i > 0 {
-			return strings.TrimSpace(h[:i])
+// clientIP returns the caller's address. Forwarding headers are client-supplied
+// and trivially spoofed, so they are trusted only when TRUST_PROXY_HEADERS says
+// a proxy sits in front; then X-Real-IP, or the last X-Forwarded-For hop (the
+// one the proxy itself appended), is used.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.Cfg != nil && s.Cfg.TrustedProxyHdr {
+		if v := strings.TrimSpace(r.Header.Get("X-Real-IP")); v != "" {
+			return v
 		}
-		return strings.TrimSpace(h)
+		if h := r.Header.Get("X-Forwarded-For"); h != "" {
+			parts := strings.Split(h, ",")
+			if v := strings.TrimSpace(parts[len(parts)-1]); v != "" {
+				return v
+			}
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

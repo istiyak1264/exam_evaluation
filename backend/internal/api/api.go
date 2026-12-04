@@ -7,8 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
+	"github.com/istiyak/exam-evaluation/internal/ai"
 	"github.com/istiyak/exam-evaluation/internal/auth"
 	"github.com/istiyak/exam-evaluation/internal/config"
 	"github.com/istiyak/exam-evaluation/internal/models"
@@ -24,6 +26,12 @@ type Server struct {
 	Files   storage.Store
 	Log     *slog.Logger
 	Limiter *loginLimiter
+	// AI marks class-test answers; nil when AI marking is not configured.
+	AI ai.Grader
+
+	aiMu    sync.Mutex
+	aiSlots chan struct{}
+	aiWG    sync.WaitGroup
 }
 
 type ctxKey string
@@ -91,6 +99,24 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/challenges", s.authed(s.handleListChallenges, auth.RoleAdmin))
 	mux.Handle("POST /api/challenges", s.authed(s.handleCreateChallenge, auth.RoleStudent))
 	mux.Handle("PATCH /api/challenges/{id}", s.authed(s.handleDecideChallenge, auth.RoleAdmin))
+
+	// Class tests: set by the course teacher, answered by students, marked by AI and/or the teacher.
+	mux.Handle("PATCH /api/courses/{id}", s.authed(s.handlePatchCourse, auth.RoleAdmin))
+	mux.Handle("GET /api/class-tests", s.authed(s.handleListClassTests, ""))
+	mux.Handle("GET /api/class-tests/courses", s.authed(s.handleTeachingCourses, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("POST /api/class-tests", s.authed(s.handleCreateClassTest, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("GET /api/class-tests/{id}", s.authed(s.handleGetClassTest, ""))
+	mux.Handle("PATCH /api/class-tests/{id}", s.authed(s.handlePatchClassTest, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("DELETE /api/class-tests/{id}", s.authed(s.handleDeleteClassTest, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("POST /api/class-tests/{id}/question", s.authed(s.handleSetQuestionFile, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("DELETE /api/class-tests/{id}/question", s.authed(s.handleDeleteQuestionFile, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("POST /api/class-tests/{id}/question-token", s.authed(s.handleQuestionFileToken, ""))
+	mux.Handle("POST /api/class-tests/{id}/submissions", s.authed(s.handleSubmitAnswer, ""))
+	mux.Handle("POST /api/class-tests/{id}/ai-evaluate", s.authed(s.handleAIEvaluateTest, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("POST /api/class-submissions/{id}/grade", s.authed(s.handleGradeSubmission, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("POST /api/class-submissions/{id}/ai-evaluate", s.authed(s.handleAIEvaluateSubmission, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("POST /api/class-submissions/{id}/file-token", s.authed(s.handleAnswerFileToken, ""))
+	mux.HandleFunc("GET /api/class-files", s.handleClassFile)
 
 	mux.Handle("GET /api/admin/stats", s.authed(s.handleStats, auth.RoleAdmin))
 	mux.Handle("GET /api/admin/audit", s.authed(s.handleAudit, auth.RoleAdmin))

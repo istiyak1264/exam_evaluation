@@ -50,7 +50,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	key := req.Email + "|" + clientIP(r)
+	key := req.Email + "|" + s.clientIP(r)
 	if !s.Limiter.allow(key) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts, wait a minute")
 		return

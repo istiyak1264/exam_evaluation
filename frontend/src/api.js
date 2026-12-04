@@ -87,9 +87,6 @@ async function request(method, path, body, retry = true) {
   return await res.json()
 }
 
-const query = (params) =>
-  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)).toString()
-
 export const api = {
   login: (email, password) => request('POST', '/api/auth/login', { email, password }),
   logout: () => request('POST', '/api/auth/logout', { refresh_token: tokens.refresh }),
@@ -136,10 +133,52 @@ export const api = {
   createChallenge: (script_id, reason) => request('POST', '/api/challenges', { script_id, reason }),
   decideChallenge: (id, status, note) => request('PATCH', `/api/challenges/${id}`, { status, note }),
 
+  setCourseTeacher: (id, instructor_id) => request('PATCH', `/api/courses/${id}`, { instructor_id }),
+
+  // Class tests
+  classTests: (course_id = '') => request('GET', `/api/class-tests?${query({ course_id })}`),
+  teachingCourses: () => request('GET', '/api/class-tests/courses'),
+  classTest: (id) => request('GET', `/api/class-tests/${id}`),
+  createClassTest: (form) => request('POST', '/api/class-tests', form),
+  patchClassTest: (id, patch) => request('PATCH', `/api/class-tests/${id}`, patch),
+  deleteClassTest: (id) => request('DELETE', `/api/class-tests/${id}`),
+  setQuestionFile: (id, form) => request('POST', `/api/class-tests/${id}/question`, form),
+  deleteQuestionFile: (id) => request('DELETE', `/api/class-tests/${id}/question`),
+  questionFileToken: (id) => request('POST', `/api/class-tests/${id}/question-token`),
+  submitAnswer: (id, form) => request('POST', `/api/class-tests/${id}/submissions`, form),
+  aiEvaluateTest: (id, all = false) => request('POST', `/api/class-tests/${id}/ai-evaluate`, { all }),
+  aiEvaluateSubmission: (id) => request('POST', `/api/class-submissions/${id}/ai-evaluate`),
+  gradeSubmission: (id, body) => request('POST', `/api/class-submissions/${id}/grade`, body),
+  answerFileToken: (id) => request('POST', `/api/class-submissions/${id}/file-token`),
+
   stats: () => request('GET', '/api/admin/stats'),
   audit: (entity = '', entity_id = '') => request('GET', `/api/admin/audit?${query({ entity, entity_id })}`),
   clearAudit: () => request('DELETE', '/api/admin/audit'),
 }
+
+// download fetches a file with the access token (a plain <a href> cannot send
+// the Authorization header) and hands it to the browser as a download.
+export async function download(path, filename) {
+  const send = () => fetch(path, { headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {} })
+  let res = await send()
+  if (res.status === 401 && tokens.refresh && (await refreshOnce())) res = await send()
+  if (!res.ok) {
+    let msg = res.statusText
+    try { msg = (await res.json())?.error ?? msg } catch { /* non-JSON */ }
+    throw new ApiError(res.status, msg)
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export const query = (params) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)).toString()
 
 export function money(n) {
   return n === null || n === undefined ? '—' : n.toFixed(2)

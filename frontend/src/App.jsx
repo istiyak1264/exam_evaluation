@@ -14,6 +14,8 @@ import Users from './pages/Users'
 import Catalog from './pages/Catalog'
 import Audit from './pages/Audit'
 import Account from './pages/Account'
+import ClassTests from './pages/ClassTests'
+import ClassTestDetail from './pages/ClassTestDetail'
 
 const home = {
   ADMIN: '/dashboard',
@@ -38,6 +40,7 @@ const links = [
   { to: '/challenges', label: 'Challenges', roles: ['ADMIN'] },
   { to: '/queue', label: 'My marking', roles: ['EVALUATOR'] },
   { to: '/me', label: 'My results', roles: ['STUDENT'] },
+  { to: '/class-tests', label: 'Class tests', roles: ['ADMIN', 'EVALUATOR', 'STUDENT'] },
   { to: '/admin/users', label: 'People', roles: ['ADMIN'] },
   { to: '/admin/catalog', label: 'Sessions & courses', roles: ['ADMIN'] },
   { to: '/admin/audit', label: 'Audit trail', roles: ['ADMIN'] },
@@ -136,6 +139,8 @@ export default function App() {
                 <Route path="/admin/users" element={<Guard roles={['ADMIN']}><Users /></Guard>} />
                 <Route path="/admin/catalog" element={<Guard roles={['ADMIN']}><Catalog /></Guard>} />
                 <Route path="/admin/audit" element={<Guard roles={['ADMIN']}><Audit /></Guard>} />
+                <Route path="/class-tests" element={<ClassTests />} />
+                <Route path="/class-tests/:id" element={<ClassTestDetail />} />
                 <Route path="/account" element={<Account />} />
                 <Route path="*" element={<Navigate to={user ? home[user.role] : '/login'} replace />} />
               </Routes>

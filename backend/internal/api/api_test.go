@@ -53,7 +53,7 @@ func newHarness(t *testing.T) *harness {
 	if _, err := pool.ExecContext(ctx, `SET FOREIGN_KEY_CHECKS = 0`); err != nil {
 		t.Fatalf("fk off: %v", err)
 	}
-	for _, tbl := range []string{"refresh_tokens", "audit_log", "grade_challenges", "results", "marks",
+	for _, tbl := range []string{"class_test_submissions", "class_tests", "refresh_tokens", "audit_log", "grade_challenges", "results", "marks",
 		"script_assignments", "scripts", "courses", "students", "academic_sessions", "users"} {
 		if _, err := pool.ExecContext(ctx, "DELETE FROM "+tbl); err != nil {
 			t.Fatalf("truncate %s: %v", tbl, err)
@@ -139,7 +139,7 @@ func (h *harness) fixtures(sessionToken string) (studentID, courseID string) {
 	stBody, b1 := h.do("POST", "/api/students", sessionToken, map[string]any{
 		"student_no": "MAT" + h.sfx, "registration_no": "REG" + h.sfx,
 		"full_name": "Ada Lovelace " + h.sfx, "session_id": ses})
-	if st != 201 {
+	if stBody != 201 {
 		h.t.Fatalf("student: %d %v", stBody, b1)
 	}
 	// Courses come from the fixed curriculum, not free text.

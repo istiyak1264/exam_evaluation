@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, money, when } from '../api'
+import { api, download, money, query, when } from '../api'
+import { useAuth } from '../auth'
 import { Badge, Empty, Grade, Loading, Note } from '../components/ui'
 
 // Search retrieves marks by any of: name, matriculation number, session, script code.
 export default function Search() {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const [q, setQ] = useState('')
   const [sessionId, setSessionId] = useState('')
   const [status, setStatus] = useState('')
@@ -13,7 +16,19 @@ export default function Search() {
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { api.sessions().then((r) => setSessions(r.sessions)).catch(() => undefined) }, [])
+  // Sessions are an admin list; examiners search their own scripts by code.
+  useEffect(() => {
+    if (isAdmin) api.sessions().then((r) => setSessions(r.sessions)).catch(() => undefined)
+  }, [isAdmin])
+
+  async function exportCSV() {
+    setError(null)
+    try {
+      await download(`/api/export/results.csv?${query({ q, session_id: sessionId, status })}`, 'results.csv')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
   async function run(e) {
     e.preventDefault()
@@ -34,22 +49,26 @@ export default function Search() {
       <div className="page-head">
         <div>
           <h1>Find results</h1>
-          <p>Search by student name, matriculation number, academic session or the script's cover-sheet code.</p>
+          <p>{isAdmin
+            ? "Search by student name, matriculation number, academic session or the script's cover-sheet code."
+            : 'Search the scripts appointed to you by cover-sheet code. Student identity stays withheld.'}</p>
         </div>
-        <a className="btn" href={`/api/export/results.csv?q=${encodeURIComponent(q)}`}>Export CSV</a>
+        {isAdmin && <button type="button" className="btn" onClick={() => void exportCSV()}>Export CSV</button>}
       </div>
 
       {error && <Note kind="danger">{error}</Note>}
 
       <form className="card row" onSubmit={run}>
         <input
-          value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, matriculation number, session or code"
+          value={q} onChange={(e) => setQ(e.target.value)} placeholder={isAdmin ? 'Name, matriculation number, session or code' : 'Cover-sheet code'}
           style={{ flex: 2, minWidth: 240, padding: '.55rem .7rem', border: '1px solid var(--line)', borderRadius: 8 }}
         />
-        <select value={sessionId} onChange={(e) => setSessionId(e.target.value)} style={{ padding: '.55rem', borderRadius: 8, border: '1px solid var(--line)' }}>
-          <option value="">Any session</option>
-          {sessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        {isAdmin && (
+          <select value={sessionId} onChange={(e) => setSessionId(e.target.value)} style={{ padding: '.55rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+            <option value="">Any session</option>
+            {sessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
         <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ padding: '.55rem', borderRadius: 8, border: '1px solid var(--line)' }}>
           <option value="">Any stage</option>
           {['EVAL_PENDING', 'THIRD_REVIEW', 'RESOLVED'].map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ').toLowerCase()}</option>)}
@@ -68,7 +87,7 @@ export default function Search() {
               {rows.map((r) => (
                 <tr key={r.script_id}>
                   <td className="mono">{r.script_code}</td>
-                  <td>{r.student_name}<div className="hint mono">{r.student_no}</div></td>
+                  <td>{r.student_name || <span className="hint">withheld</span>}<div className="hint mono">{r.student_no}</div></td>
                   <td className="hint">{r.session}</td>
                   <td>{r.course_code}</td>
                   <td><Badge status={r.status} /></td>

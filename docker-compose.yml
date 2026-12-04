@@ -41,6 +41,14 @@ services:
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?set BOOTSTRAP_ADMIN_EMAIL in .env}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?set BOOTSTRAP_ADMIN_PASSWORD in .env}
       BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Administrator}
+      # nginx (the web service) is the only way in, so its X-Real-IP is trusted.
+      TRUST_PROXY_HEADERS: "true"
+      # Class-test AI marking: on when ANTHROPIC_API_KEY is set.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_GRADING: ${AI_GRADING:-auto}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      AI_EFFORT: ${AI_EFFORT:-high}
+      CLASS_TEST_MAX_FILE_MB: ${CLASS_TEST_MAX_FILE_MB:-15}
     volumes:
       - scripts:/data/scripts
     restart: unless-stopped

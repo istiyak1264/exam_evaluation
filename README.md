@@ -28,7 +28,7 @@ review. A single submission leaves the script pending; four marks are rejected.
 | Role | Can do |
 |---|---|
 | `ADMIN` | everything: register scripts + PDFs, record the code↔student link, appoint examiners, users, audit, board override, adjudicate challenges |
-| `EVALUATOR` | only the scripts assigned to them, blinded; one mark per slot, no editing after submit |
+| `EVALUATOR` | only the scripts assigned to them, blinded; one mark per slot, no editing after submit; class tests for courses they teach |
 | `STUDENT` | own scripts and PDFs; marks stay withheld until a challenge is upheld |
 
 **Students do not see marks by default.** A student can open any of their scripts and
@@ -37,6 +37,34 @@ the grade are released on the portal. A dismissed challenge keeps them withheld.
 
 Blinding is enforced in the API, not the UI: the evaluator projection has no
 `student_name`/`student_no`, and PDF access is checked against the assignment table.
+
+## Class tests (AI-marked)
+
+Separate from the double-blind exam pipeline above, and does not touch it.
+
+1. The admin appoints a **course teacher** (an evaluator account) on *Sessions & courses*.
+2. The teacher opens **Class tests** and sets a test: type the question, upload the question paper
+   (PDF or image), or both, and optionally a model answer or marking scheme (never shown to students).
+   It starts as a draft; **Open to students** makes it visible to every student of that course's session.
+3. Students answer by typing, uploading a PDF or photo of a handwritten script, or both, until the due
+   time or until the teacher closes the test. A teacher can also upload a paper script for a student.
+4. Each answer is **marked by Claude** as it arrives: a score out of the total plus feedback, with a
+   "check suggested" flag when the AI is unsure (unclear handwriting, a mismatched attachment, or text
+   in the answer trying to influence the mark).
+5. The teacher **evaluates every script themselves** as needed: confirm the AI mark, or enter their own
+   mark and feedback, which replaces the AI's. **Publish results** releases marks to students. After that,
+   answers can no longer be replaced.
+
+AI marking is on when `ANTHROPIC_API_KEY` is set (`AI_MODEL` defaults to `claude-opus-5-5`, `AI_EFFORT` to
+`high`); without a key, teachers mark by hand and everything else works the same. Requests use
+server-side refusal fallbacks, so a declined request is retried on a fallback model.
+
+```
+GET|POST /api/class-tests      GET /api/class-tests/courses     PATCH /api/courses/:id (teacher)
+GET|PATCH|DELETE /api/class-tests/:id    POST|DELETE /api/class-tests/:id/question
+POST /api/class-tests/:id/submissions | //ai-evaluate | //question-token
+POST /api/class-submissions/:id/grade | //ai-evaluate | //file-token     GET /api/class-files?t=
+```
 
 ## Data model
 

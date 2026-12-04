@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
@@ -126,6 +125,10 @@ func (s *Server) handleLinkStudentUser(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	if lu, err := s.DB.UserByID(r.Context(), req.UserID); err != nil || lu.Role != string(auth.RoleStudent) {
+		writeErr(w, http.StatusUnprocessableEntity, "only a student account can be linked to a student record")
+		return
+	}
 	if err := s.DB.LinkStudentUser(r.Context(), r.PathValue("id"), req.UserID); err != nil {
 		mapStoreErr(w, err)
 		return
@@ -183,6 +186,10 @@ func (s *Server) handleCreateCourse(w http.ResponseWriter, r *http.Request) {
 	}
 	var instr *string
 	if req.InstructorID != "" {
+		if err := s.checkTeacherAccount(r, req.InstructorID); err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
 		instr = &req.InstructorID
 	}
 	m, err := s.DB.CreateCourse(r.Context(), req.CatalogID, req.SessionID, instr)
@@ -274,8 +281,14 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if candidate != nil {
-		if ok, cerr := s.DB.ClaimStudent(r.Context(), candidate.ID, u.ID); cerr == nil && !ok {
-			_ = s.DB.SetUserActive(r.Context(), u.ID, false)
+		ok, cerr := s.DB.ClaimStudent(r.Context(), candidate.ID, u.ID)
+		if cerr != nil || !ok {
+			// Do not leave a half-made account behind.
+			_ = s.DB.DeleteUser(r.Context(), u.ID)
+			if cerr != nil {
+				mapStoreErr(w, cerr)
+				return
+			}
 			writeErr(w, http.StatusConflict, "that student record was claimed in the meantime")
 			return
 		}
@@ -296,6 +309,37 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	// Validate everything first so a bad field cannot leave a half-applied change.
+	if req.Role != nil && !validRole(strings.ToUpper(strings.TrimSpace(*req.Role))) {
+		writeErr(w, http.StatusUnprocessableEntity, "role must be ADMIN, EVALUATOR or STUDENT")
+		return
+	}
+	if req.Password != nil && len(*req.Password) < 10 {
+		writeErr(w, http.StatusUnprocessableEntity, "password must be at least 10 characters")
+		return
+	}
+	if req.IsActive != nil && !*req.IsActive {
+		if me := userFrom(r.Context()); me != nil && me.ID == id {
+			writeErr(w, http.StatusUnprocessableEntity, "you cannot disable the account you are signed in with")
+			return
+		}
+		target, err := s.DB.UserByID(r.Context(), id)
+		if err != nil {
+			mapStoreErr(w, err)
+			return
+		}
+		if target.Role == string(auth.RoleAdmin) {
+			n, err := s.DB.CountActiveAdmins(r.Context(), id)
+			if err != nil {
+				mapStoreErr(w, err)
+				return
+			}
+			if n == 0 {
+				writeErr(w, http.StatusUnprocessableEntity, "this is the last active administrator")
+				return
+			}
+		}
+	}
 	if req.IsActive != nil {
 		if err := s.DB.SetUserActive(r.Context(), id, *req.IsActive); err != nil {
 			mapStoreErr(w, err)
@@ -353,8 +397,6 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
-
-var _ = strconv.Itoa
 
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

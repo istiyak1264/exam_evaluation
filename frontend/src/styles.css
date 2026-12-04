@@ -550,3 +550,12 @@ tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 @media (max-width: 620px) {
   .picker-panel { min-width: 0; }
 }
+
+/* ---------- class tests ---------- */
+.class-image { border: 1px solid var(--line); background: #f4f6f5; padding: .5rem; text-align: center; border-radius: var(--radius); }
+.class-image img { max-width: 100%; max-height: 72vh; }
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.answer-box { border: 1px solid var(--line-soft); background: #fbfcfb; padding: .75rem .9rem; max-height: 22rem; overflow: auto; }
+.score-big { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; color: var(--green-dark); }
+tr.is-selected td { background: var(--green-soft); }
+.field-wide { max-width: none; }

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/istiyak/exam-evaluation/internal/ai"
 	"github.com/istiyak/exam-evaluation/internal/api"
 	"github.com/istiyak/exam-evaluation/internal/auth"
 	"github.com/istiyak/exam-evaluation/internal/config"
@@ -67,6 +68,17 @@ func run() error {
 		Files:   files,
 		Log:     logger,
 		Limiter: api.NewLimiter(10, time.Minute),
+	}
+
+	// Answers left mid-marking by a previous run are released for a retry.
+	if err := st.ResetStuckAI(ctx); err != nil {
+		return err
+	}
+	if cfg.AIEnabled {
+		srv.AI = ai.NewClaude(cfg.AIAPIKey, cfg.AIModel, cfg.AIEffort)
+		logger.Info("class-test AI marking enabled", "model", cfg.AIModel, "effort", cfg.AIEffort)
+	} else {
+		logger.Info("class-test AI marking disabled (set ANTHROPIC_API_KEY to enable)")
 	}
 
 	httpSrv := &http.Server{
