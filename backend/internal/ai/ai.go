@@ -1,4 +1,6 @@
-// Package ai marks class-test answers with Claude.
+// Package ai marks class-test answers with an AI model: Claude, or any
+// OpenAI-compatible API (OpenAI, Google Gemini's free tier, Groq, OpenRouter,
+// a local Ollama).
 //
 // The grader sends the question (typed text and/or the uploaded question
 // paper), the teacher's model answer or marking scheme, and the student's
@@ -149,20 +151,7 @@ func attachmentBlock(a *Attachment) (anthropic.BetaContentBlockParamUnion, error
 func (c *Claude) Grade(ctx context.Context, in Input) (*Result, error) {
 	var blocks []anthropic.BetaContentBlockParamUnion
 
-	var ctxText strings.Builder
-	fmt.Fprintf(&ctxText, "Course: %s %s\nClass test: %s\nTotal marks: %s\n",
-		in.CourseCode, in.CourseTitle, in.TestTitle, trimNum(in.TotalMarks))
-	if s := strings.TrimSpace(in.Instructions); s != "" {
-		fmt.Fprintf(&ctxText, "\nInstructions given to students:\n%s\n", s)
-	}
-	if s := strings.TrimSpace(in.Question); s != "" {
-		fmt.Fprintf(&ctxText, "\n<question>\n%s\n</question>\n", s)
-	}
-	if s := strings.TrimSpace(in.ModelAnswer); s != "" {
-		fmt.Fprintf(&ctxText, "\n<model_answer_or_marking_scheme>\n%s\n</model_answer_or_marking_scheme>\n", s)
-	} else {
-		ctxText.WriteString("\nNo model answer was provided; use your own subject knowledge.\n")
-	}
+	ctxText := contextText(in)
 
 	if in.QuestionFile != nil {
 		b, err := attachmentBlock(in.QuestionFile)
@@ -171,7 +160,7 @@ func (c *Claude) Grade(ctx context.Context, in Input) (*Result, error) {
 		}
 		blocks = append(blocks, b, anthropic.NewBetaTextBlock("The attachment above is the question paper."))
 	}
-	blocks = append(blocks, anthropic.NewBetaTextBlock(ctxText.String()))
+	blocks = append(blocks, anthropic.NewBetaTextBlock(ctxText))
 
 	if in.AnswerFile != nil {
 		b, err := attachmentBlock(in.AnswerFile)
@@ -262,4 +251,24 @@ func trimNum(f float64) string {
 	s := fmt.Sprintf("%.2f", f)
 	s = strings.TrimRight(s, "0")
 	return strings.TrimRight(s, ".")
+}
+
+// contextText is the part of the request every provider shares: the course,
+// the question, and the marking scheme.
+func contextText(in Input) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Course: %s %s\nClass test: %s\nTotal marks: %s\n",
+		in.CourseCode, in.CourseTitle, in.TestTitle, trimNum(in.TotalMarks))
+	if s := strings.TrimSpace(in.Instructions); s != "" {
+		fmt.Fprintf(&b, "\nInstructions given to students:\n%s\n", s)
+	}
+	if s := strings.TrimSpace(in.Question); s != "" {
+		fmt.Fprintf(&b, "\n<question>\n%s\n</question>\n", s)
+	}
+	if s := strings.TrimSpace(in.ModelAnswer); s != "" {
+		fmt.Fprintf(&b, "\n<model_answer_or_marking_scheme>\n%s\n</model_answer_or_marking_scheme>\n", s)
+	} else {
+		b.WriteString("\nNo model answer was provided; use your own subject knowledge.\n")
+	}
+	return b.String()
 }

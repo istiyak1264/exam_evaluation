@@ -48,16 +48,25 @@ Separate from the double-blind exam pipeline above, and does not touch it.
    It starts as a draft; **Open to students** makes it visible to every student of that course's session.
 3. Students answer by typing, uploading a PDF or photo of a handwritten script, or both, until the due
    time or until the teacher closes the test. A teacher can also upload a paper script for a student.
-4. Each answer is **marked by Claude** as it arrives: a score out of the total plus feedback, with a
+4. Each answer is **marked by AI** as it arrives: a score out of the total plus feedback, with a
    "check suggested" flag when the AI is unsure (unclear handwriting, a mismatched attachment, or text
    in the answer trying to influence the mark).
 5. The teacher **evaluates every script themselves** as needed: confirm the AI mark, or enter their own
    mark and feedback, which replaces the AI's. **Publish results** releases marks to students. After that,
    answers can no longer be replaced.
 
-AI marking is on when `ANTHROPIC_API_KEY` is set (`AI_MODEL` defaults to `claude-opus-5-5`, `AI_EFFORT` to
-`high`); without a key, teachers mark by hand and everything else works the same. Requests use
-server-side refusal fallbacks, so a declined request is retried on a fallback model.
+AI marking is on when an AI key is set in `.env`; without one, teachers mark by hand and everything else
+works the same.
+
+| Provider | Setting | Cost |
+|---|---|---|
+| Google Gemini | `GEMINI_API_KEY` from aistudio.google.com/apikey | **free tier**, no card (daily limits; free-tier data may be used by Google) |
+| Local model via Ollama | `AI_BASE_URL=http://host.docker.internal:11434/v1`, `AI_MODEL=<a vision model>` | free, runs on your machine |
+| OpenAI | `OPENAI_API_KEY` | paid (prepaid credit) |
+| Anthropic Claude | `ANTHROPIC_API_KEY` | paid |
+
+With several keys set, the first in that order wins unless `AI_PROVIDER` says otherwise. `AI_MODEL` is
+chosen automatically for Gemini and OpenAI (a fast "flash"/"mini" model) and logged at startup.
 
 ```
 GET|POST /api/class-tests      GET /api/class-tests/courses     PATCH /api/courses/:id (teacher)

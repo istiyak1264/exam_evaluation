@@ -28,9 +28,12 @@ type Config struct {
 	BootstrapPass   string
 	BootstrapName   string
 	TrustedProxyHdr bool
-	// Class-test AI marking. AIEnabled is true when an API key is configured
-	// (or AI_GRADING=on, for credentials the SDK finds on its own).
+	// Class-test AI marking. AIProvider is "gemini", "openai", "compatible"
+	// (any OpenAI-compatible service at AIBaseURL) or "claude"; AIEnabled is
+	// true when one is configured.
 	AIEnabled     bool
+	AIProvider    string
+	AIBaseURL     string
 	AIAPIKey      string
 	AIModel       string
 	AIEffort      string
@@ -65,19 +68,11 @@ func Load() (*Config, error) {
 		BootstrapName:  env("BOOTSTRAP_ADMIN_NAME", "Administrator"),
 		// Only trust X-Forwarded-For when a known proxy sits in front.
 		TrustedProxyHdr: env("TRUST_PROXY_HEADERS", "false") == "true",
-		AIAPIKey:        env("ANTHROPIC_API_KEY", ""),
-		AIModel:         env("AI_MODEL", "claude-opus-5-5"),
+		AIModel:         env("AI_MODEL", ""),
 		AIEffort:        env("AI_EFFORT", "high"),
 		ClassFileMaxB:   int64(atoi(env("CLASS_TEST_MAX_FILE_MB", "15"), 15)) << 20,
 	}
-	switch strings.ToLower(env("AI_GRADING", "auto")) {
-	case "on", "true":
-		c.AIEnabled = true
-	case "off", "false":
-		c.AIEnabled = false
-	default:
-		c.AIEnabled = c.AIAPIKey != ""
-	}
+	c.resolveAI()
 	for _, o := range strings.Split(env("ALLOWED_ORIGINS", "http://localhost:5173"), ",") {
 		if o = strings.TrimSpace(o); o != "" {
 			c.AllowedOrigins = append(c.AllowedOrigins, o)
@@ -104,4 +99,70 @@ func atoi(s string, def int) int {
 		return def
 	}
 	return n
+}
+
+// resolveAI picks the AI provider. AI_PROVIDER=auto (the default) uses the
+// first key found: GEMINI_API_KEY (free tier), OPENAI_API_KEY, AI_BASE_URL
+// (any OpenAI-compatible service, e.g. a local Ollama), ANTHROPIC_API_KEY.
+func (c *Config) resolveAI() {
+	gemini, openai := env("GEMINI_API_KEY", ""), env("OPENAI_API_KEY", "")
+	anthropic, generic := env("ANTHROPIC_API_KEY", ""), env("AI_API_KEY", "")
+	c.AIBaseURL = env("AI_BASE_URL", "")
+
+	p := strings.ToLower(env("AI_PROVIDER", "auto"))
+	if p == "auto" {
+		switch {
+		case gemini != "":
+			p = "gemini"
+		case openai != "":
+			p = "openai"
+		case c.AIBaseURL != "":
+			p = "compatible"
+		case anthropic != "":
+			p = "claude"
+		default:
+			p = ""
+		}
+	}
+	switch p {
+	case "gemini", "google":
+		p, c.AIAPIKey = "gemini", firstNonEmpty(gemini, generic)
+		if c.AIBaseURL == "" {
+			c.AIBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+		}
+	case "openai":
+		c.AIAPIKey = firstNonEmpty(openai, generic)
+		if c.AIBaseURL == "" {
+			c.AIBaseURL = "https://api.openai.com/v1"
+		}
+	case "compatible", "ollama", "groq", "openrouter":
+		p, c.AIAPIKey = "compatible", firstNonEmpty(generic, openai)
+	case "claude", "anthropic":
+		p, c.AIAPIKey = "claude", firstNonEmpty(anthropic, generic)
+		if c.AIModel == "" {
+			c.AIModel = "claude-opus-5-5"
+		}
+	default:
+		p = ""
+	}
+	c.AIProvider = p
+
+	switch strings.ToLower(env("AI_GRADING", "auto")) {
+	case "off", "false":
+		c.AIEnabled = false
+	case "on", "true":
+		c.AIEnabled = p != ""
+	default:
+		// A compatible local server (Ollama) needs no key, only its URL.
+		c.AIEnabled = p != "" && (c.AIAPIKey != "" || p == "compatible")
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }

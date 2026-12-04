@@ -74,11 +74,24 @@ func run() error {
 	if err := st.ResetStuckAI(ctx); err != nil {
 		return err
 	}
-	if cfg.AIEnabled {
+	switch {
+	case !cfg.AIEnabled:
+		logger.Info("class-test AI marking disabled (set GEMINI_API_KEY for the free Gemini tier, or another AI key)")
+	case cfg.AIProvider == "claude":
 		srv.AI = ai.NewClaude(cfg.AIAPIKey, cfg.AIModel, cfg.AIEffort)
-		logger.Info("class-test AI marking enabled", "model", cfg.AIModel, "effort", cfg.AIEffort)
-	} else {
-		logger.Info("class-test AI marking disabled (set ANTHROPIC_API_KEY to enable)")
+		logger.Info("class-test AI marking enabled", "provider", "claude", "model", cfg.AIModel, "effort", cfg.AIEffort)
+	default:
+		g := ai.NewOpenAICompat(cfg.AIBaseURL, cfg.AIAPIKey, cfg.AIModel)
+		srv.AI = g
+		mctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		model, err := g.ChooseModel(mctx)
+		cancel()
+		if err != nil {
+			// Not fatal: the model is chosen again on first use.
+			logger.Warn("class-test AI: could not choose a model yet", "provider", cfg.AIProvider, "err", err)
+		} else {
+			logger.Info("class-test AI marking enabled", "provider", cfg.AIProvider, "model", model)
+		}
 	}
 
 	httpSrv := &http.Server{
