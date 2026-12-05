@@ -66,8 +66,8 @@ export default function Users() {
         <div className="field"><label>Password</label><input type="text" minLength={10} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
         {form.role === 'STUDENT' && (
           <>
-            <div className="field"><label>Student ID</label><input value={form.student_no} onChange={(e) => setForm({ ...form, student_no: e.target.value })} placeholder="e.g. 0401" /></div>
-            <div className="field"><label>Registration number</label><input value={form.registration_no} onChange={(e) => setForm({ ...form, registration_no: e.target.value })} placeholder="e.g. 0401" /></div>
+            <div className="field"><label>Student ID</label><input value={form.student_no} onChange={(e) => setForm({ ...form, student_no: e.target.value })} placeholder="e.g. 210101" /></div>
+            <div className="field"><label>Registration number</label><input value={form.registration_no} onChange={(e) => setForm({ ...form, registration_no: e.target.value })} placeholder="e.g. 1011956" /></div>
           </>
         )}
         <div className="field" style={{ justifyContent: 'end' }}><button className="btn primary">Create account</button></div>

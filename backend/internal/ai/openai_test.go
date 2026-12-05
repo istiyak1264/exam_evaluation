@@ -41,6 +41,7 @@ type fakeService struct {
 	status       int
 	requests     []map[string]any
 	auth         string
+	errBody      string
 }
 
 func (f *fakeService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +57,11 @@ func (f *fakeService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, body)
 	if f.status != 0 {
 		w.WriteHeader(f.status)
-		_, _ = io.WriteString(w, `{"error":{"message":"quota exceeded"}}`)
+		if f.errBody != "" {
+			_, _ = io.WriteString(w, f.errBody)
+		} else {
+			_, _ = io.WriteString(w, `{"error":{"message":"slow down"}}`)
+		}
 		return
 	}
 	if _, ok := body["response_format"]; ok && f.rejectSchema {
@@ -115,7 +120,11 @@ func TestOpenAICompatGrade(t *testing.T) {
 	if _, err := g.Grade(context.Background(), Input{TotalMarks: 10, AnswerText: "x"}); err == nil || !strings.Contains(err.Error(), "free-tier limit") {
 		t.Fatalf("429: %v", err)
 	}
-	f.status = 401
+	f.status, f.errBody = 429, `{"error":{"code":"credit_balance_exhausted","type":"insufficient_quota","message":"You have no credits remaining."}}`
+	if _, err := g.Grade(context.Background(), Input{TotalMarks: 10, AnswerText: "x"}); err == nil || !strings.Contains(err.Error(), "no credit left") {
+		t.Fatalf("no credit: %v", err)
+	}
+	f.status, f.errBody = 401, ""
 	if _, err := g.Grade(context.Background(), Input{TotalMarks: 10, AnswerText: "x"}); err == nil || !strings.Contains(err.Error(), "rejected the API key") {
 		t.Fatalf("401: %v", err)
 	}
@@ -126,5 +135,63 @@ func TestOpenAIPDFAsFile(t *testing.T) {
 	p, err := g.attachmentPart(&Attachment{MediaType: "application/pdf", Data: []byte("%PDF")})
 	if err != nil || p["type"] != "file" {
 		t.Fatalf("%v %v", p, err)
+	}
+}
+
+func TestPickModelPrefersFlashLatestAndSkipsOmni(t *testing.T) {
+	ids := []string{"gemini-omni-1.2-flash", "gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"}
+	if got := pickModel(ids); got != "gemini-flash-latest" {
+		t.Fatalf("pick: %s", got)
+	}
+	if got := pickModelExcept(ids, map[string]bool{"gemini-flash-latest": true}); got != "gemini-3.8-flash" {
+		t.Fatalf("pick without flash-latest: %s", got)
+	}
+}
+
+func TestStatusErrorGeminiArray(t *testing.T) {
+	body := `[{"error":{"code":429,"message":"Quota exceeded for metric: x, limit: 0, model: m","status":"RESOURCE_EXHAUSTED"}}]`
+	err := statusError(429, []byte(body))
+	if !strings.Contains(err.Error(), "free tier") || !modelUnusable(err) {
+		t.Fatalf("limit 0: %v", err)
+	}
+	err = statusError(500, []byte(`[{"error":{"code":500,"message":"boom"}}]`))
+	if !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("array message: %v", err)
+	}
+}
+
+// An automatically chosen model the key cannot use is swapped for the next.
+func TestGradeFallsBackFromUnusableModel(t *testing.T) {
+	var models []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/models" {
+			_, _ = io.WriteString(w, `{"data":[{"id":"models/gemini-flash-latest"},{"id":"models/gemini-3-flash"}]}`)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		m := body["model"].(string)
+		models = append(models, m)
+		if m == "gemini-flash-latest" {
+			w.WriteHeader(429)
+			_, _ = io.WriteString(w, `[{"error":{"code":429,"message":"limit: 0, model: gemini-flash-latest"}}]`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"score\":4,\"feedback\":\"ok\",\"needs_human_review\":false,\"review_reason\":\"\"}"}}]}`)
+	}))
+	defer srv.Close()
+	g := NewOpenAICompat(srv.URL, "k", "")
+	r, err := g.Grade(context.Background(), Input{TotalMarks: 5, AnswerText: "x"})
+	if err != nil || r.Score != 4 || r.Model != "gemini-3-flash" {
+		t.Fatalf("%+v %v (tried %v)", r, err, models)
+	}
+	if g.Model() != "gemini-3-flash" {
+		t.Fatalf("model kept: %s", g.Model())
+	}
+
+	// A model set by AI_MODEL is never swapped.
+	fixed := NewOpenAICompat(srv.URL, "k", "gemini-flash-latest")
+	if _, err := fixed.Grade(context.Background(), Input{TotalMarks: 5, AnswerText: "x"}); err == nil {
+		t.Fatal("fixed model should fail, not fall back")
 	}
 }
