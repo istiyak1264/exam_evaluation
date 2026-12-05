@@ -13,8 +13,23 @@ import (
 // number, academic session or script code narrows the same result set.
 // studentID, when set, scopes everything to one student (portal view).
 func (s *Store) SearchResults(ctx context.Context, q, sessionID, courseID, status, studentID string, limit int) ([]models.ResultRow, error) {
+	return s.searchResults(ctx, q, sessionID, courseID, status, studentID, "", limit)
+}
+
+// SearchResultsForExaminer scopes the search to the scripts one examiner is
+// appointed to, in SQL so the row limit applies to their scripts only, and
+// matches q against the script code alone so a name search reveals nothing.
+func (s *Store) SearchResultsForExaminer(ctx context.Context, evaluatorID, q, sessionID, courseID, status string, limit int) ([]models.ResultRow, error) {
+	return s.searchResults(ctx, q, sessionID, courseID, status, "", evaluatorID, limit)
+}
+
+func (s *Store) searchResults(ctx context.Context, q, sessionID, courseID, status, studentID, evaluatorID string, limit int) ([]models.ResultRow, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
+	}
+	nameQ := q
+	if evaluatorID != "" {
+		nameQ = ""
 	}
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT sc.id, sc.script_code, st.id, st.student_no, st.full_name, ses.name,
@@ -29,16 +44,19 @@ func (s *Store) SearchResults(ctx context.Context, q, sessionID, courseID, statu
 			SELECT gc.status AS stat FROM grade_challenges gc
 			WHERE gc.script_id = sc.id ORDER BY gc.created_at DESC LIMIT 1
 		) f ON TRUE
-		WHERE (? = '' OR st.full_name LIKE CONCAT('%',?,'%')
+		WHERE (? = '' OR (? <> '' AND (st.full_name LIKE CONCAT('%',?,'%')
 		       OR st.student_no LIKE CONCAT('%',?,'%')
-		       OR ses.name LIKE CONCAT('%',?,'%')
+		       OR ses.name LIKE CONCAT('%',?,'%')))
 		       OR sc.script_code LIKE CONCAT('%',?,'%'))
+		  AND (? = '' OR EXISTS(SELECT 1 FROM script_assignments sa
+		       WHERE sa.script_id = sc.id AND sa.evaluator_id = ?))
 		  AND (? = '' OR st.session_id = ?)
 		  AND (? = '' OR sc.course_id = ?)
 		  AND (? = '' OR sc.status = ?)
 		  AND (? = '' OR sc.student_id = ?)
 		ORDER BY ses.name DESC, st.full_name LIMIT ?`,
-		q, q, q, q, q, sessionID, sessionID, courseID, courseID, status, status, studentID, studentID, limit)
+		q, nameQ, nameQ, nameQ, nameQ, q, evaluatorID, evaluatorID,
+		sessionID, sessionID, courseID, courseID, status, status, studentID, studentID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +158,18 @@ func (s *Store) MarksForScript(ctx context.Context, scriptID string) ([]models.M
 func (s *Store) CreateChallenge(ctx context.Context, scriptID, studentID, reason string) (*models.Challenge, error) {
 	// One challenge per script: once decided, a dismissed challenge cannot be
 	// re-raised to try again.
+	// The script row is locked so parallel requests cannot both pass the check.
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var locked string
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM scripts WHERE id = ? FOR UPDATE`, scriptID).Scan(&locked); err != nil {
+		return nil, mapErr(err)
+	}
 	var existing int
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE script_id = ?`,
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE script_id = ?`,
 		scriptID).Scan(&existing); err != nil {
 		return nil, err
 	}
@@ -149,13 +177,16 @@ func (s *Store) CreateChallenge(ctx context.Context, scriptID, studentID, reason
 		return nil, fmt.Errorf("%w: this script has already been challenged", ErrConflict)
 	}
 	id := newID()
-	if _, err := s.DB.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO grade_challenges (id, script_id, student_id, reason) VALUES (?,?,?,?)`,
 		id, scriptID, studentID, reason); err != nil {
 		return nil, mapErr(err)
 	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
 	var m models.Challenge
-	err := s.DB.QueryRowContext(ctx, `
+	err = s.DB.QueryRowContext(ctx, `
 		SELECT id, script_id, reason, status, created_at FROM grade_challenges WHERE id = ?`, id).
 		Scan(&m.ID, &m.ScriptID, &m.Reason, &m.Status, &m.CreatedAt)
 	if err != nil {
@@ -257,22 +288,4 @@ func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
 		st.Averages = avg.Float64
 	}
 	return st, nil
-}
-
-// AssignedScriptIDs lists the scripts an evaluator holds a slot on.
-func (s *Store) AssignedScriptIDs(ctx context.Context, evaluatorID string) (map[string]bool, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT script_id FROM script_assignments WHERE evaluator_id = ?`, evaluatorID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
 }

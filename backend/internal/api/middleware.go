@@ -156,7 +156,14 @@ func NewLimiter(limit int, window time.Duration) *loginLimiter {
 	return &loginLimiter{hits: map[string][]time.Time{}, limit: limit, window: window}
 }
 
-func (l *loginLimiter) allow(key string) bool {
+// loginIPFactor sets the per-address login cap as a multiple of the
+// per-account one: loose enough for a campus behind one NAT address.
+const loginIPFactor = 20
+
+func (l *loginLimiter) allow(key string) bool { return l.allowLimit(key, l.limit) }
+
+// allowLimit is allow with its own limit, for keys that need a different budget.
+func (l *loginLimiter) allowLimit(key string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	cut := time.Now().Add(-l.window)
@@ -174,7 +181,7 @@ func (l *loginLimiter) allow(key string) bool {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= l.limit {
+	if len(kept) >= limit {
 		l.hits[key] = kept
 		return false
 	}

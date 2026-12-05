@@ -91,8 +91,12 @@ export const api = {
   login: (email, password) => request('POST', '/api/auth/login', { email, password }),
   logout: () => request('POST', '/api/auth/logout', { refresh_token: tokens.refresh }),
   me: () => request('GET', '/api/auth/me'),
-  changePassword: (current_password, new_password) =>
-    request('POST', '/api/auth/password', { current_password, new_password }),
+  // A password change ends every session; the server sends this one new tokens.
+  changePassword: async (current_password, new_password) => {
+    const body = await request('POST', '/api/auth/password', { current_password, new_password })
+    if (body?.access_token) tokens.set(body.access_token, body.refresh_token)
+    return body
+  },
 
   sessions: () => request('GET', '/api/sessions'),
   createSession: (name) => request('POST', '/api/sessions', { name }),

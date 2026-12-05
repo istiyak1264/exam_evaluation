@@ -289,43 +289,62 @@ func (s *Store) CourseByID(ctx context.Context, id string) (*models.Course, erro
 // UnclaimedStudent matches a student ID against a registration number when an
 // administrator creates a STUDENT account. Mismatched pairs and already-claimed
 // records return ErrNotFound.
+// ErrAmbiguous means a shortened identifier matched more than one record.
+var ErrAmbiguous = errors.New("more than one student record matches")
+
 func (s *Store) UnclaimedStudent(ctx context.Context, studentNo, registrationNo string) (*models.Student, error) {
 	// Exact match first, then a suffixed match so an abbreviated number such as
-	// "0301" also finds "MAT/2026/0301".
-	for _, unclaimedOnly := range []bool{true, false} {
-		m, err := s.matchStudent(ctx, studentNo, registrationNo, unclaimedOnly)
-		if err == nil {
-			if unclaimedOnly {
-				return m, nil
-			}
-			return m, ErrConflict // the record exists but already belongs to someone
-		}
-		if !errors.Is(err, ErrNotFound) {
+	// "0301" also finds "MAT/2026/0301". A suffix that fits several records is
+	// refused rather than guessed: guessing would hand one student's results to
+	// another student's account.
+	for _, suffix := range []bool{false, true} {
+		found, err := s.matchStudents(ctx, studentNo, registrationNo, suffix)
+		if err != nil {
 			return nil, err
+		}
+		switch {
+		case len(found) > 1:
+			return nil, ErrAmbiguous
+		case len(found) == 1 && found[0].UserID != nil:
+			return &found[0], ErrConflict // the record already belongs to someone
+		case len(found) == 1:
+			return &found[0], nil
 		}
 	}
 	return nil, ErrNotFound
 }
 
-func (s *Store) matchStudent(ctx context.Context, studentNo, registrationNo string, unclaimedOnly bool) (*models.Student, error) {
-	noSQL, noArgs := identClause("st.student_no", studentNo)
-	regSQL, regArgs := identClause("st.registration_no", registrationNo)
-	q := `
-		SELECT ` + studentCols + ` FROM students st
+func (s *Store) matchStudents(ctx context.Context, studentNo, registrationNo string, suffix bool) ([]models.Student, error) {
+	noSQL, noArgs := identClause("st.student_no", studentNo, suffix)
+	regSQL, regArgs := identClause("st.registration_no", registrationNo, suffix)
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT `+studentCols+` FROM students st
 		JOIN academic_sessions ses ON ses.id = st.session_id
-		WHERE ` + noSQL + ` AND ` + regSQL
-	if unclaimedOnly {
-		q += ` AND st.user_id IS NULL`
+		WHERE `+noSQL+` AND `+regSQL+` LIMIT 2`, append(noArgs, regArgs...)...)
+	if err != nil {
+		return nil, err
 	}
-	return scanStudent(s.DB.QueryRowContext(ctx, q, append(noArgs, regArgs...)...))
+	defer rows.Close()
+	var out []models.Student
+	for rows.Next() {
+		var m models.Student
+		if err := rows.Scan(&m.ID, &m.StudentNo, &m.RegistrationNo, &m.FullName, &m.Email, &m.SessionID, &m.Session, &m.UserID, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
-// identClause matches an identifier case-insensitively, and by trailing digits
-// when the input is numeric only.
-func identClause(col, input string) (string, []any) {
+// identClause matches an identifier case-insensitively; with suffix, a
+// numeric-only input also matches by trailing digits.
+func identClause(col, input string, suffix bool) (string, []any) {
 	in := strings.ToUpper(strings.TrimSpace(input))
 	if in == "" {
 		return col + " = ?", []any{""}
+	}
+	if !suffix {
+		return "UPPER(" + col + ") = ?", []any{in}
 	}
 	for _, r := range in {
 		if r < '0' || r > '9' {

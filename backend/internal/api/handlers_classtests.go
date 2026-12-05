@@ -33,6 +33,10 @@ var errNotTeacher = errors.New("you are not the teacher of this course")
 // aiWorkers bounds how many AI marking calls run at once.
 const aiWorkers = 4
 
+// answerSubmitLimit is how many times a student may submit one test per
+// limiter window (a minute).
+const answerSubmitLimit = 5
+
 func (s *Server) aiSlotsChan() chan struct{} {
 	s.aiMu.Lock()
 	defer s.aiMu.Unlock()
@@ -581,6 +585,11 @@ func (s *Server) handleSubmitAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 		if !canStudentSubmit(test) {
 			writeErr(w, http.StatusConflict, "this class test is not accepting answers")
+			return
+		}
+		// Each answer is sent to the AI; endless resubmission would burn the quota.
+		if !s.Limiter.allowLimit("submit|"+u.ID+"|"+test.ID, answerSubmitLimit) {
+			writeErr(w, http.StatusTooManyRequests, "you are resubmitting too quickly; wait a minute and try again")
 			return
 		}
 		t, studentID = test, st.ID
