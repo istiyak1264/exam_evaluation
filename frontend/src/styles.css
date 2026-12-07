@@ -321,7 +321,9 @@ tbody tr:last-child td { border-bottom: 1px solid var(--line); }
 .footer h2 { color: #fff; font-size: .82rem; text-transform: uppercase; letter-spacing: .1em; margin-bottom: .5rem; }
 .footer p { color: #b9cec5; margin: 0; font-size: .85rem; }
 .footer a { color: #dbe9e3; }
-.footer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; margin-bottom: 1.4rem; }
+.footer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem 2rem; margin-bottom: 1.4rem; }
+.footer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; line-height: 1.45; }
+.footer-list li { color: #b9cec5; overflow-wrap: anywhere; }
 .copyright { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-top: 1px solid rgba(255, 255, 255, .16); padding-top: .9rem; font-size: .78rem; color: #9db8ad; }
 
 /* ---------- responsive ---------- */
@@ -332,7 +334,6 @@ tbody tr:last-child td { border-bottom: 1px solid var(--line); }
   .detail-grid { grid-template-columns: 1fr; }
   .summary-row { grid-template-columns: 1fr; gap: .1rem; }
   .summary-action { text-align: left; }
-  .footer-grid { grid-template-columns: 1fr; gap: 1rem; }
 }
 
 @media (max-width: 640px) {
@@ -612,6 +613,11 @@ img, iframe, video { max-width: 100%; }
 
 @media (max-width: 380px) {
   .who-role { display: none; }
+}
+
+/* footer: three columns on laptops and tablets, one column on phones */
+@media (max-width: 640px) {
+  .footer-grid { grid-template-columns: 1fr; gap: 1.2rem; }
 }
 
 /* ---------- directory: teacher profile cards ---------- */

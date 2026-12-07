@@ -105,20 +105,30 @@ function Layout({ children }) {
       <footer className="footer">
         <div className="wrap footer-grid">
           <div>
-            <h2>Contact</h2>
-            <p>
-              {DEPARTMENT.short} office: <a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a> · <span className="nowrap">{DEPARTMENT.phone}</span><br />
-              Controller of Examinations: <a href={`mailto:${EXAM_OFFICE.email}`}>{EXAM_OFFICE.email}</a> · <span className="nowrap">{EXAM_OFFICE.phone}</span><br />
-              {UNIVERSITY.location}
-            </p>
+            <h2>Department of {DEPARTMENT.short}</h2>
+            <ul className="footer-list">
+              <li>Chairman: {DEPARTMENT.chairman}</li>
+              <li><a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a></li>
+              <li className="nowrap">{DEPARTMENT.phone}</li>
+              <li><NavLink to="/directory">Faculty &amp; staff directory</NavLink></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Controller of Examinations</h2>
+            <ul className="footer-list">
+              <li><a href={`mailto:${EXAM_OFFICE.email}`}>{EXAM_OFFICE.email}</a></li>
+              <li className="nowrap">{EXAM_OFFICE.phone}</li>
+              <li><a href={EXAM_OFFICE.url} target="_blank" rel="noreferrer">Office page on pust.ac.bd</a></li>
+            </ul>
           </div>
           <div>
             <h2>{UNIVERSITY.short}</h2>
-            <p>
-              Founded {UNIVERSITY.founded} · <a href={UNIVERSITY.website}>pust.ac.bd</a><br />
-              <span className="nowrap">Phone {UNIVERSITY.phone}</span> · <span className="nowrap">Fax {UNIVERSITY.fax}</span><br />
-              <NavLink to="/directory">Faculty &amp; administration directory</NavLink>
-            </p>
+            <ul className="footer-list">
+              <li>{UNIVERSITY.location}</li>
+              <li className="nowrap">Phone {UNIVERSITY.phone}</li>
+              <li className="nowrap">Fax {UNIVERSITY.fax}</li>
+              <li><a href={UNIVERSITY.website} target="_blank" rel="noreferrer">pust.ac.bd</a> · Founded {UNIVERSITY.founded}</li>
+            </ul>
           </div>
         </div>
         <div className="wrap copyright">
