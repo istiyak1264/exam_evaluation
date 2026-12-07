@@ -559,3 +559,5 @@ tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .score-big { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; color: var(--green-dark); }
 tr.is-selected td { background: var(--green-soft); }
 .field-wide { max-width: none; }
+
+.nowrap { white-space: nowrap; }

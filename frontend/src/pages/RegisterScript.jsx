@@ -105,7 +105,7 @@ export default function RegisterScript() {
 
         <div className="field">
           <label>Student (search by name or matriculation number)</label>
-          <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="e.g. Ada Lovelace or MAT/2026/041" />
+          <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Student name or ID, e.g. 210101" />
           <select value={studentId} onChange={(e) => setStudentId(e.target.value)} size={5}>
             <option value="" disabled>Pick a student from the list</option>
             {students.map((s) => (

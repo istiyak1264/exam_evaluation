@@ -16,6 +16,8 @@ import Audit from './pages/Audit'
 import Account from './pages/Account'
 import ClassTests from './pages/ClassTests'
 import ClassTestDetail from './pages/ClassTestDetail'
+import Directory from './pages/Directory'
+import { DEPARTMENT, EXAM_OFFICE, UNIVERSITY } from './institution'
 
 const home = {
   ADMIN: '/dashboard',
@@ -44,6 +46,7 @@ const links = [
   { to: '/admin/users', label: 'People', roles: ['ADMIN'] },
   { to: '/admin/catalog', label: 'Sessions & courses', roles: ['ADMIN'] },
   { to: '/admin/audit', label: 'Audit trail', roles: ['ADMIN'] },
+  { to: '/directory', label: 'Directory', roles: ['ADMIN', 'EVALUATOR', 'STUDENT'] },
 ]
 
 function Layout({ children }) {
@@ -55,10 +58,10 @@ function Layout({ children }) {
 
       <header className="masthead">
         <div className="wrap">
-          <img className="crest" src="/pust-logo.png" alt="University crest" />
+          <img className="crest" src="/pust-logo.png" alt={`${UNIVERSITY.name} crest`} />
           <div className="identity">
-            <div className="org">University Examination Board</div>
-            <div className="org-sub">Office of the Controller of Examinations · পরীক্ষা নিয়ন্ত্রণ বিভাগ</div>
+            <div className="org">{UNIVERSITY.name}</div>
+            <div className="org-sub">{DEPARTMENT.name} · {UNIVERSITY.nameBn}</div>
           </div>
           <div className="who">
             <span className="who-name">{user?.full_name}</span>
@@ -91,24 +94,28 @@ function Layout({ children }) {
       <footer className="footer">
         <div className="wrap footer-grid">
           <div>
-            <h2>Examination Board</h2>
-            <p>Administered under the ordinance for anonymised double-blind marking. A third examination is mandatory wherever the first two marks differ by 13 or more.</p>
+            <h2>{DEPARTMENT.short} Examination Committee</h2>
+            <p>{DEPARTMENT.name}, {DEPARTMENT.faculty}. Administered under the ordinance for anonymised double-blind marking. A third examination is mandatory wherever the first two marks differ by 13 or more.</p>
           </div>
           <div>
             <h2>Contact</h2>
             <p>
-              Room 204, Administrative Building<br />
-              examination@university.ac.bd<br />
-              +880 2 000 0000
+              {DEPARTMENT.short} office: <a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a> · <span className="nowrap">{DEPARTMENT.phone}</span><br />
+              Controller of Examinations: <a href={`mailto:${EXAM_OFFICE.email}`}>{EXAM_OFFICE.email}</a> · <span className="nowrap">{EXAM_OFFICE.phone}</span><br />
+              {UNIVERSITY.location}
             </p>
           </div>
           <div>
-            <h2>Office hours</h2>
-            <p>Sunday–Thursday, 09:00–17:00<br />Scripts are received at the hall desk only.</p>
+            <h2>{UNIVERSITY.short}</h2>
+            <p>
+              Founded {UNIVERSITY.founded} · <a href={UNIVERSITY.website}>pust.ac.bd</a><br />
+              <span className="nowrap">Phone {UNIVERSITY.phone}</span> · <span className="nowrap">Fax {UNIVERSITY.fax}</span><br />
+              <NavLink to="/directory">Faculty &amp; administration directory</NavLink>
+            </p>
           </div>
         </div>
         <div className="wrap copyright">
-          <span>© {new Date().getFullYear()} University Examination Board. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} {DEPARTMENT.name}, {UNIVERSITY.name}.</span>
           <span>Version 1.0 · Examination records are retained for five years</span>
         </div>
       </footer>
@@ -142,6 +149,7 @@ export default function App() {
                 <Route path="/class-tests" element={<ClassTests />} />
                 <Route path="/class-tests/:id" element={<ClassTestDetail />} />
                 <Route path="/account" element={<Account />} />
+                <Route path="/directory" element={<Directory />} />
                 <Route path="*" element={<Navigate to={user ? home[user.role] : '/login'} replace />} />
               </Routes>
             </Layout>
