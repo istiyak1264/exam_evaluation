@@ -6,6 +6,7 @@ import { ClassFile } from '../components/ClassFile'
 import { Breadcrumbs, Caption, SummaryList } from '../components/gov'
 import { Badge, Loading, Note, useFetch } from '../components/ui'
 import { toast } from '../components/toast'
+import { ask } from '../i18n'
 
 // toBSTInput renders an ISO time as a datetime-local value in Bangladesh time,
 // which is how the server reads a due date without an offset.
@@ -52,7 +53,7 @@ function StudentTest({ data, reload }) {
     e.preventDefault()
     setMsg(null)
     if (!text.trim() && !file) { setMsg({ kind: 'danger', text: 'Type your answer or attach your answer script.' }); return }
-    if (sub && !window.confirm('Replace your earlier answer with this one?')) return
+    if (sub && !ask('Replace your earlier answer with this one?')) return
     const fd = new FormData()
     if (text.trim()) fd.append('answer_text', text)
     if (file) fd.append('file', file)
@@ -155,7 +156,7 @@ function EditTest({ test, onSaved }) {
   }
 
   async function removeFile() {
-    if (!window.confirm('Remove the question paper? The typed question stays.')) return
+    if (!ask('Remove the question paper? The typed question stays.')) return
     try { await api.deleteQuestionFile(test.id); onSaved('Question paper removed.') } catch (err) { setError(err.message) }
   }
 
@@ -345,7 +346,7 @@ function TeacherTest({ data, reload }) {
   function changed(note) { toast.ok(note); reload() }
 
   async function remove() {
-    if (!window.confirm(`Delete “${t.title}” and all ${subs.length} answer(s)? This cannot be undone.`)) return
+    if (!ask(`Delete “${t.title}” and all ${subs.length} answer(s)? This cannot be undone.`)) return
     try { await api.deleteClassTest(t.id); toast.ok(`“${t.title}” deleted.`); nav('/class-tests') } catch (err) { toast.fail(err.message) }
   }
 
@@ -368,7 +369,7 @@ function TeacherTest({ data, reload }) {
           {t.results_published
             ? <button className="btn secondary" onClick={() => void act(() => api.patchClassTest(t.id, { results_published: false }), 'Results withdrawn from students.')}>Withdraw results</button>
             : <button className="btn accent" disabled={subs.length === 0} onClick={() => {
-                if (unmarked > 0 && !window.confirm(`${unmarked} answer(s) have no mark yet. Publish anyway?`)) return
+                if (unmarked > 0 && !ask(`${unmarked} answer(s) have no mark yet. Publish anyway?`)) return
                 void act(() => api.patchClassTest(t.id, { results_published: true }), 'Results published to students.')
               }}>Publish results</button>}
           <button className="btn danger" onClick={() => void remove()}>Delete test</button>
@@ -391,7 +392,7 @@ function TeacherTest({ data, reload }) {
             <div className="row">
               <button className="btn sm" disabled={subs.length === 0} onClick={() => void act(() => api.aiEvaluateTest(t.id, false).then((r) => { if (r.queued === 0) throw new Error('Every answer already has an AI mark.') }), 'Unmarked answers sent to the AI.')}>Mark unmarked with AI</button>
               <button className="btn sm secondary" disabled={subs.length === 0} onClick={() => {
-                if (!window.confirm('Ask the AI to mark every answer again? Your own marks are kept.')) return
+                if (!ask('Ask the AI to mark every answer again? Your own marks are kept.')) return
                 void act(() => api.aiEvaluateTest(t.id, true), 'All answers sent to the AI.')
               }}>Re-mark all with AI</button>
             </div>

@@ -45,6 +45,10 @@ export function t(text) {
   return lookup(text) ?? text
 }
 
+// ask: a confirmation dialog in the interface language (the DOM translator
+// cannot reach the browser's own dialogs).
+export const ask = (text) => window.confirm(t(text))
+
 // ---------------------------------------------------------------------------
 // DOM translator
 

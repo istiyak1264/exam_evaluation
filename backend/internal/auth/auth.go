@@ -67,6 +67,23 @@ func CheckPassword(hash, pw string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
 }
 
+// dummyHash is a bcrypt digest of a random value at the same cost as real
+// ones. Checking a password against it when no account matches makes a
+// failed login take as long as a wrong password, so response time does not
+// reveal which email addresses have accounts.
+var dummyHash = func() []byte {
+	h, err := bcrypt.GenerateFromPassword([]byte(RandomSecret(24)), 12)
+	if err != nil {
+		panic(err)
+	}
+	return h
+}()
+
+// BurnPasswordCheck spends the time of one password check.
+func BurnPasswordCheck(pw string) {
+	_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(pw))
+}
+
 func (m *Manager) sign(c Claims, ttl time.Duration) (string, error) {
 	now := time.Now()
 	c.RegisteredClaims = jwt.RegisteredClaims{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/istiyak/exam-evaluation/internal/models"
@@ -37,18 +38,6 @@ func (s *Store) ListSessions(ctx context.Context) ([]models.Session, error) {
 		out = append(out, m)
 	}
 	return out, rows.Err()
-}
-
-// DeleteSession removes a session with its courses, students and their scripts.
-func (s *Store) DeleteSession(ctx context.Context, id string) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM academic_sessions WHERE id = ?`, id)
-	if err != nil {
-		return mapErr(err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }
 
 func (s *Store) SetSessionActive(ctx context.Context, id string, active bool) error {
@@ -183,25 +172,37 @@ func (s *Store) StudentByUserID(ctx context.Context, userID string) (*models.Stu
 		JOIN academic_sessions ses ON ses.id = st.session_id WHERE st.user_id = ?`, userID))
 }
 
+// LinkStudentUser links a portal account to a student record that has none.
+// Re-pointing a record that already belongs to an account would hand that
+// student's results to someone else, so it is refused.
 func (s *Store) LinkStudentUser(ctx context.Context, studentID, userID string) error {
-	if _, err := s.DB.ExecContext(ctx, `UPDATE students SET user_id = ? WHERE id = ?`, userID, studentID); err != nil {
-		return mapErr(err)
-	}
-	_, err := s.StudentByID(ctx, studentID)
-	return err
-}
-
-// DeleteStudent removes a student record; the portal account is left alone and
-// their scripts go with them.
-func (s *Store) DeleteStudent(ctx context.Context, id string) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM students WHERE id = ?`, id)
+	st, err := s.StudentByID(ctx, studentID)
 	if err != nil {
-		return mapErr(err)
+		return err
+	}
+	if st.UserID != nil && *st.UserID == userID {
+		return nil
+	}
+	res, err := s.DB.ExecContext(ctx, `UPDATE students SET user_id = ? WHERE id = ? AND user_id IS NULL`, userID, studentID)
+	if err != nil {
+		return mapErr(err) // the account is linked to another record: unique key
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+		return fmt.Errorf("%w: this student record is already linked to another account", ErrState)
 	}
 	return nil
+}
+
+// AccountDuties counts what ties an account to examiner work: appointments
+// still waiting for its mark, and courses it teaches.
+func (s *Store) AccountDuties(ctx context.Context, userID string) (pending, teaching int, err error) {
+	err = s.DB.QueryRowContext(ctx, `
+		SELECT (SELECT COUNT(*) FROM script_assignments sa
+		        WHERE sa.evaluator_id = ?
+		          AND NOT EXISTS(SELECT 1 FROM marks m WHERE m.script_id = sa.script_id AND m.slot = sa.slot)
+		          AND (SELECT status FROM scripts WHERE id = sa.script_id) <> 'RESOLVED'),
+		       (SELECT COUNT(*) FROM courses WHERE instructor_id = ?)`, userID, userID).Scan(&pending, &teaching)
+	return pending, teaching, err
 }
 
 // ---------- courses ----------
@@ -245,18 +246,6 @@ func (s *Store) ListCourses(ctx context.Context, sessionID string) ([]models.Cou
 		out = append(out, m)
 	}
 	return out, rows.Err()
-}
-
-// DeleteCourse removes a course; its scripts (and their marks/results) go too.
-func (s *Store) DeleteCourse(ctx context.Context, id string) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM courses WHERE id = ?`, id)
-	if err != nil {
-		return mapErr(err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }
 
 // SetCourseInstructor appoints (or clears, with nil) the teacher of a course.
@@ -362,4 +351,124 @@ func (s *Store) ClaimStudent(ctx context.Context, studentID, userID string) (boo
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// ---------- deleting sessions, courses and students ----------
+//
+// Deleting one of these cascades in the database to its scripts and class
+// tests. That is allowed for records entered by mistake, but never once
+// marking has started: marks, results and challenges are examination records.
+// The stored files of everything removed are returned so the caller can
+// delete them too (they were left behind on disk before).
+
+// scope: the scripts, class tests and answers a delete would take with it.
+type deleteScope struct {
+	scripts string // WHERE clause over scripts sc
+	tests   string // WHERE clause over class_tests ct
+	answers string // WHERE clause over class_test_submissions cs
+	n       int    // how many times id is bound in each clause
+}
+
+var (
+	sessionScope = deleteScope{
+		scripts: `sc.course_id IN (SELECT id FROM courses WHERE session_id = ?) OR sc.student_id IN (SELECT id FROM students WHERE session_id = ?)`,
+		tests:   `ct.course_id IN (SELECT id FROM courses WHERE session_id = ?)`,
+		answers: `cs.test_id IN (SELECT ct.id FROM class_tests ct JOIN courses c ON c.id = ct.course_id WHERE c.session_id = ?) OR cs.student_id IN (SELECT id FROM students WHERE session_id = ?)`,
+	}
+	courseScope = deleteScope{
+		scripts: `sc.course_id = ?`,
+		tests:   `ct.course_id = ?`,
+		answers: `cs.test_id IN (SELECT id FROM class_tests WHERE course_id = ?)`,
+	}
+	studentScope = deleteScope{
+		scripts: `sc.student_id = ?`,
+		tests:   `FALSE`,
+		answers: `cs.student_id = ?`,
+	}
+)
+
+func binds(clause, id string) []any {
+	out := []any{}
+	for i := 0; i < strings.Count(clause, "?"); i++ {
+		out = append(out, id)
+	}
+	return out
+}
+
+func (s *Store) deleteScoped(ctx context.Context, table, id string, sc deleteScope) ([]string, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	var marked int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM scripts sc
+		WHERE (`+sc.scripts+`)
+		  AND (sc.status NOT IN ('REGISTERED', 'ASSIGNED')
+		       OR EXISTS(SELECT 1 FROM marks m WHERE m.script_id = sc.id)
+		       OR EXISTS(SELECT 1 FROM results r WHERE r.script_id = sc.id))`,
+		binds(sc.scripts, id)...).Scan(&marked); err != nil {
+		return nil, err
+	}
+	if marked > 0 {
+		return nil, ErrHasRecords
+	}
+
+	keys := []string{}
+	collect := func(q string, args []any) error {
+		rows, err := tx.QueryContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var k sql.NullString
+			if err := rows.Scan(&k); err != nil {
+				return err
+			}
+			if k.Valid && k.String != "" {
+				keys = append(keys, k.String)
+			}
+		}
+		return rows.Err()
+	}
+	if err := collect(`SELECT sc.pdf_key FROM scripts sc WHERE `+sc.scripts, binds(sc.scripts, id)); err != nil {
+		return nil, err
+	}
+	if err := collect(`SELECT ct.question_file_key FROM class_tests ct WHERE `+sc.tests, binds(sc.tests, id)); err != nil {
+		return nil, err
+	}
+	if err := collect(`SELECT cs.answer_file_key FROM class_test_submissions cs WHERE `+sc.answers, binds(sc.answers, id)); err != nil {
+		return nil, err
+	}
+
+	res, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = ?`, id)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, ErrNotFound
+	}
+	return keys, tx.Commit()
+}
+
+// DeleteSession removes a session with its courses, students, scripts and
+// class tests, unless any of its scripts has been marked.
+func (s *Store) DeleteSession(ctx context.Context, id string) ([]string, error) {
+	return s.deleteScoped(ctx, "academic_sessions", id, sessionScope)
+}
+
+// DeleteCourse removes a course with its scripts and class tests, unless any
+// of its scripts has been marked.
+func (s *Store) DeleteCourse(ctx context.Context, id string) ([]string, error) {
+	return s.deleteScoped(ctx, "courses", id, courseScope)
+}
+
+// DeleteStudent removes a student record with its scripts and class-test
+// answers, unless any of its scripts has been marked. The portal account is
+// left alone.
+func (s *Store) DeleteStudent(ctx context.Context, id string) ([]string, error) {
+	return s.deleteScoped(ctx, "students", id, studentScope)
 }

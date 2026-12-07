@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, when } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
 import { toast } from '../components/toast'
+import { ask } from '../i18n'
 
 const ROLES = ['ADMIN', 'EVALUATOR', 'STUDENT']
 
@@ -27,7 +28,7 @@ export default function Users() {
   }
 
   async function remove(u) {
-    if (!window.confirm(`Delete ${u.full_name}? Accounts with marking history can only be disabled.`)) return
+    if (!ask(`Delete ${u.full_name}? Accounts with marking history can only be disabled.`)) return
     try { await api.deleteUser(u.id); toast.ok(`${u.full_name} deleted.`); reload() } catch (e) { toast.fail(e.message) }
   }
 
@@ -87,9 +88,11 @@ export default function Users() {
                   </td>
                   <td><span className={`badge ${u.is_active ? 'ok' : 'danger'}`}>{u.is_active ? 'active' : 'disabled'}</span></td>
                   <td className="hint">{when(u.created_at)}</td>
-                  <td className="row" style={{ gap: '.4rem', flexWrap: 'nowrap' }}>
-                    <button className="btn sm" onClick={() => void toggle(u.id, !u.is_active)}>{u.is_active ? 'Disable' : 'Enable'}</button>
-                    <button className="btn sm danger" onClick={() => void remove(u)}>Delete</button>
+                  <td className="cell-actions">
+                    <div className="row-actions">
+                      <button className="btn sm" onClick={() => void toggle(u.id, !u.is_active)}>{u.is_active ? 'Disable' : 'Enable'}</button>
+                      <button className="btn sm danger" onClick={() => void remove(u)}>Delete</button>
+                    </div>
                   </td>
                 </tr>
               ))}

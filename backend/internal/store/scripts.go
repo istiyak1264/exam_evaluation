@@ -41,6 +41,16 @@ func (s *Store) NextScriptCode(ctx context.Context, courseCode string) (string, 
 	return "", ErrConflict
 }
 
+// ScriptTaken reports whether a script already uses this code, or this
+// student already has a script for this course.
+func (s *Store) ScriptTaken(ctx context.Context, code, courseID, studentID string) (bool, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM scripts WHERE script_code = ? OR (course_id = ? AND student_id = ?)`,
+		code, courseID, studentID).Scan(&n)
+	return n > 0, err
+}
+
 type NewScript struct {
 	Code      string
 	CourseID  string

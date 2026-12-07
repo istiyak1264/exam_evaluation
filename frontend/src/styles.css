@@ -878,3 +878,8 @@ html.a11y-still *, html.a11y-still *::before, html.a11y-still *::after {
 html[lang="bn"] body { line-height: 1.65; }
 html[lang="bn"] :is(.caption, .who-role, th, .badge, .field label, .footer h2, .summary-key, .kpi .l, .row-fields label) { letter-spacing: normal; }
 html[lang="bn"] .org { font-family: "Noto Serif Bengali", var(--bangla), serif; }
+
+/* buttons in a table cell: the cell stays a real table cell (so its border
+   lines up with the row's) and an inner box lays the buttons out */
+td.cell-actions { width: 1%; white-space: nowrap; }
+.row-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: nowrap; }

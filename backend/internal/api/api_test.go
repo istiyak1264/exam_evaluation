@@ -510,8 +510,13 @@ func TestAdminCreatesAccountsAndRoles(t *testing.T) {
 		t.Fatalf("candidate not linked: %v", linked)
 	}
 
-	// Roles can be changed; the last administrator cannot be demoted.
-	if st, _ := h.do("PATCH", "/api/users/"+uid, adminTok, map[string]any{"role": "EVALUATOR"}); st != 200 {
+	// Roles can be changed, but not a linked student account's: it could then
+	// examine or override its own scripts. The last administrator cannot be demoted.
+	if st, _ := h.do("PATCH", "/api/users/"+uid, adminTok, map[string]any{"role": "EVALUATOR"}); st != 422 {
+		t.Fatalf("linked student promoted: %d", st)
+	}
+	free, _ := h.user(auth.RoleStudent)
+	if st, _ := h.do("PATCH", "/api/users/"+free, adminTok, map[string]any{"role": "EVALUATOR"}); st != 200 {
 		t.Fatalf("role change: %d", st)
 	}
 	var n int
@@ -616,29 +621,29 @@ func TestClearAudit(t *testing.T) {
 	h := newHarness(t)
 	_, adminTok := h.user(auth.RoleAdmin)
 
-	// A state change leaves a trail entry.
+	// A state change leaves a trail entry, and one entry is past retention.
 	if st, body := h.do("POST", "/api/sessions", adminTok, map[string]any{"name": "AUDIT " + h.sfx}); st != 201 {
 		t.Fatalf("session: %d %v", st, body)
 	}
-	_, before := h.do("GET", "/api/admin/audit", adminTok, nil)
-	if n := len(before["entries"].([]any)); n == 0 {
-		t.Fatal("expected some audit entries")
+	if _, err := h.db.ExecContext(context.Background(), `
+		INSERT INTO audit_log (action, entity, meta, created_at) VALUES ('OLD', 'x', '{}', NOW(6) - INTERVAL 6 YEAR)`); err != nil {
+		t.Fatal(err)
 	}
 	st, body := h.do("DELETE", "/api/admin/audit", adminTok, nil)
 	if st != 200 {
-		t.Fatalf("clear audit: %d %v", st, body)
+		t.Fatalf("purge audit: %d %v", st, body)
 	}
-	if body["cleared"].(float64) == 0 {
-		t.Fatal("clear reported zero rows")
+	if body["cleared"].(float64) != 1 {
+		t.Fatalf("purge removed %v entries, want only the old one", body["cleared"])
 	}
 
-	// Only the clear action itself remains.
+	// Recent entries stay: the trail cannot be wiped to hide an action.
 	_, after := h.do("GET", "/api/admin/audit", adminTok, nil)
-	entries := after["entries"].([]any)
-	if len(entries) != 1 {
-		t.Fatalf("expected the clear action to remain, got %d entries", len(entries))
+	seen := map[string]bool{}
+	for _, e := range after["entries"].([]any) {
+		seen[e.(map[string]any)["action"].(string)] = true
 	}
-	if act := entries[0].(map[string]any)["action"]; act != "AUDIT_CLEARED" {
-		t.Fatalf("remaining entry is %v", act)
+	if !seen["SESSION_CREATED"] || !seen["AUDIT_PURGED"] || seen["OLD"] {
+		t.Fatalf("after purge: %v", seen)
 	}
 }

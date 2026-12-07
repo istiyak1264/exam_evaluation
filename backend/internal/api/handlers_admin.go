@@ -2,7 +2,9 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
@@ -46,11 +48,13 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.DB.DeleteSession(r.Context(), id); err != nil {
-		mapStoreErr(w, err)
+	keys, err := s.DB.DeleteSession(r.Context(), id)
+	if err != nil {
+		s.deleteErr(w, err, "session")
 		return
 	}
-	s.audit(r, "SESSION_DELETED", "session", id, nil)
+	s.deleteFiles(keys...)
+	s.audit(r, "SESSION_DELETED", "session", id, map[string]any{"files_removed": len(keys)})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -139,11 +143,13 @@ func (s *Server) handleLinkStudentUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteStudent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.DB.DeleteStudent(r.Context(), id); err != nil {
-		mapStoreErr(w, err)
+	keys, err := s.DB.DeleteStudent(r.Context(), id)
+	if err != nil {
+		s.deleteErr(w, err, "student")
 		return
 	}
-	s.audit(r, "STUDENT_DELETED", "student", id, nil)
+	s.deleteFiles(keys...)
+	s.audit(r, "STUDENT_DELETED", "student", id, map[string]any{"files_removed": len(keys)})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -203,11 +209,13 @@ func (s *Server) handleCreateCourse(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteCourse(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.DB.DeleteCourse(r.Context(), id); err != nil {
-		mapStoreErr(w, err)
+	keys, err := s.DB.DeleteCourse(r.Context(), id)
+	if err != nil {
+		s.deleteErr(w, err, "course")
 		return
 	}
-	s.audit(r, "COURSE_DELETED", "course", id, nil)
+	s.deleteFiles(keys...)
+	s.audit(r, "COURSE_DELETED", "course", id, map[string]any{"files_removed": len(keys)})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -245,11 +253,14 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Role = strings.ToUpper(strings.TrimSpace(req.Role))
+	// Sign-in lower-cases and trims the email, so store it the same way.
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	req.FullName = strings.TrimSpace(req.FullName)
 	if !validRole(req.Role) {
 		writeErr(w, http.StatusUnprocessableEntity, "role must be ADMIN, EVALUATOR or STUDENT")
 		return
 	}
-	if !strings.Contains(req.Email, "@") || req.FullName == "" {
+	if _, err := mail.ParseAddress(req.Email); err != nil || strings.ContainsAny(req.Email, " <>") || req.FullName == "" {
 		writeErr(w, http.StatusUnprocessableEntity, "valid email and full_name are required")
 		return
 	}
@@ -363,6 +374,10 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 			mapStoreErr(w, err)
 			return
 		}
+		if msg := s.roleChangeBlocked(r, cur, role); msg != "" {
+			writeErr(w, http.StatusUnprocessableEntity, msg)
+			return
+		}
 		if cur.Role == role {
 			// no-op
 		} else if cur.Role == string(auth.RoleAdmin) {
@@ -403,6 +418,33 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+// roleChangeBlocked says why an account cannot take a new role, or "".
+//
+// A student account linked to a student record must not become an examiner
+// or administrator: it could then be appointed to mark, or override, its own
+// scripts. An examiner with marking still to do, or courses to teach, must
+// not become a student: those duties would be stranded.
+func (s *Server) roleChangeBlocked(r *http.Request, cur *models.User, role string) string {
+	if cur.Role == role {
+		return ""
+	}
+	if cur.Role == string(auth.RoleStudent) {
+		if _, err := s.DB.StudentByUserID(r.Context(), cur.ID); err == nil {
+			return "this account is linked to a student record, so it cannot become an examiner or administrator"
+		}
+	}
+	if role == string(auth.RoleStudent) {
+		pending, teaching, err := s.DB.AccountDuties(r.Context(), cur.ID)
+		if err != nil {
+			return "could not check the account's duties"
+		}
+		if pending > 0 || teaching > 0 {
+			return fmt.Sprintf("this account still has %d script(s) to mark and teaches %d course(s); reassign them first", pending, teaching)
+		}
+	}
+	return ""
+}
+
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if me := userFrom(r.Context()); me != nil && me.ID == id {
@@ -436,4 +478,13 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "USER_DELETED", "user", id, map[string]any{"email": u.Email, "role": u.Role})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// deleteErr explains why a session, course or student could not be deleted.
+func (s *Server) deleteErr(w http.ResponseWriter, err error, what string) {
+	if errors.Is(err, store.ErrHasRecords) {
+		writeErr(w, http.StatusConflict, "this "+what+" has marked scripts; examination records cannot be deleted")
+		return
+	}
+	mapStoreErr(w, err)
 }

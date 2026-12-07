@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { api, whenBST } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
 import { toast } from '../components/toast'
+import { ask } from '../i18n'
 
 export default function Audit() {
   const { data, error, loading, reload } = useFetch(() => api.audit(), [])
   const [busy, setBusy] = useState(false)
 
   async function clearLogs() {
-    if (!window.confirm('Clear the whole audit trail? This cannot be undone.')) return
+    if (!ask('Remove audit entries older than five years? Newer entries are always kept. This cannot be undone.')) return
     setBusy(true)
     try {
       const res = await api.clearAudit()
-      toast.ok(`Audit trail cleared — ${res.cleared} entr${res.cleared === 1 ? 'y' : 'ies'} removed.`)
+      toast.ok(res.cleared ? `${res.cleared} entr${res.cleared === 1 ? 'y' : 'ies'} older than five years removed.` : 'No entries are older than five years.')
       reload()
     } catch (e) {
       toast.fail(e.message)
@@ -29,7 +30,7 @@ export default function Audit() {
           <p>Append-only record of registrations, appointments, marks and overrides. Newest first. Times are Bangladesh Standard Time (UTC+6).</p>
         </div>
         <button className="btn danger" onClick={() => void clearLogs()} disabled={busy || !data?.entries.length}>
-          {busy ? 'Clearing…' : 'Clear all logs'}
+          {busy ? 'Clearing…' : 'Purge entries older than 5 years'}
         </button>
       </div>
 

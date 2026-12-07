@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
+	"github.com/istiyak/exam-evaluation/internal/store"
 )
 
 func trimZero(f float64) string {
@@ -110,14 +111,17 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }
 
+// handleClearAudit purges entries past the retention period. It used to empty
+// the whole trail, which let an administrator erase the record of their own
+// overrides; recent entries now always stay.
 func (s *Server) handleClearAudit(w http.ResponseWriter, r *http.Request) {
-	n, err := s.DB.ClearAudit(r.Context())
+	n, err := s.DB.PurgeAudit(r.Context())
 	if err != nil {
 		mapStoreErr(w, err)
 		return
 	}
-	s.audit(r, "AUDIT_CLEARED", "audit", "", map[string]any{"entries": n})
-	writeJSON(w, http.StatusOK, map[string]any{"cleared": n})
+	s.audit(r, "AUDIT_PURGED", "audit", "", map[string]any{"entries": n, "older_than_years": store.AuditRetentionYears})
+	writeJSON(w, http.StatusOK, map[string]any{"cleared": n, "retention_years": store.AuditRetentionYears})
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -126,8 +130,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if !dbOK {
 		status = http.StatusServiceUnavailable
 	}
-	writeJSON(w, status, map[string]any{"status": map[bool]string{true: "ok", false: "degraded"}[dbOK],
-		"db": dbOK, "env": s.Cfg.Env})
+	// No environment name or version here: this endpoint needs no sign-in.
+	writeJSON(w, status, map[string]any{"status": map[bool]string{true: "ok", false: "degraded"}[dbOK], "db": dbOK})
 }
 
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {

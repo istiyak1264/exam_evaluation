@@ -3,6 +3,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { Empty, Loading, useFetch } from '../components/ui'
 import { toast } from '../components/toast'
+import { ask } from '../i18n'
 
 // CoursePicker is a syllabus dropdown: terms list their courses, and the two
 // optional slots stay collapsed behind an arrow until clicked.
@@ -136,18 +137,17 @@ export default function Catalog() {
   }
 
   function removeSession(s) {
-    if (!window.confirm(`Delete session ${s.name}? Its courses, students and scripts go with it.`)) return
+    if (!ask(`Delete session ${s.name}? Its courses, students and unmarked scripts go with it. A session with marked scripts cannot be deleted.`)) return
     void run(() => api.deleteSession(s.id), `Session ${s.name} deleted.`)
   }
 
   function removeStudent(s) {
-    if (!window.confirm(`Delete student ${s.full_name}? Their registered scripts go too.`)) return
+    if (!ask(`Delete student ${s.full_name}? Their unmarked scripts go too. A student with marked scripts cannot be deleted.`)) return
     void run(() => api.deleteStudent(s.id), `${s.full_name} removed from the session.`)
   }
 
   function removeCourse(c) {
-    const warn = c.script_count > 0 ? ` Its ${c.script_count} script(s), marks and results go with it.` : ''
-    if (!window.confirm(`Delete course ${c.code} — ${c.title}?${warn}`)) return
+    if (!ask(`Delete course ${c.code} — ${c.title}? Its unmarked scripts and class tests go with it. A course with marked scripts cannot be deleted.`)) return
     void run(() => api.deleteCourse(c.id), `${c.code} removed from the session.`)
   }
 

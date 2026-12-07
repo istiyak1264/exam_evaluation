@@ -58,6 +58,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := s.DB.UserByEmail(r.Context(), req.Email)
+	if err != nil {
+		// Spend the time a real check takes, so the reply time does not tell
+		// an attacker that no account uses this email.
+		auth.BurnPasswordCheck(req.Password)
+	}
 	if err != nil || !auth.CheckPassword(row.PasswordHash, req.Password) || !row.IsActive {
 		// Same message either way so accounts cannot be enumerated.
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")

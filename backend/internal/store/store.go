@@ -23,6 +23,10 @@ var (
 	ErrState     = errors.New("invalid state for this operation")
 	ErrInvalid   = errors.New("invalid input")
 	ErrInUse     = errors.New("still referenced by other records")
+	// ErrHasRecords: the record has marked scripts, so it cannot be deleted.
+	ErrHasRecords = errors.New("has examination records")
+	// ErrTokenReused: a refresh token that was already used came back.
+	ErrTokenReused = errors.New("refresh token reused")
 )
 
 // Store is the persistence gateway.
@@ -195,6 +199,10 @@ func (s *Store) SaveRefresh(ctx context.Context, userID, hash string, exp time.T
 	return err
 }
 
+// refreshReuseGrace is how long (seconds) after a refresh token is used that
+// presenting it again is treated as a harmless race rather than theft.
+const refreshReuseGrace = 30
+
 // RotateRefresh consumes a refresh token (single use) and returns its owner.
 func (s *Store) RotateRefresh(ctx context.Context, oldHash string) (*models.User, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -204,11 +212,34 @@ func (s *Store) RotateRefresh(ctx context.Context, oldHash string) (*models.User
 	defer tx.Rollback()
 
 	var userID string
+	var revokedAgo sql.NullInt64 // seconds since it was revoked; NULL while live
+	var live bool
 	err = tx.QueryRowContext(ctx, `
-		SELECT user_id FROM refresh_tokens
-		WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW(6) FOR UPDATE`, oldHash).Scan(&userID)
+		SELECT user_id, TIMESTAMPDIFF(SECOND, revoked_at, NOW(6)), expires_at > NOW(6) FROM refresh_tokens
+		WHERE token_hash = ? FOR UPDATE`, oldHash).Scan(&userID, &revokedAgo, &live)
 	if err != nil {
 		return nil, mapErr(err)
+	}
+	// Two tabs of one browser can refresh with the same token at the same
+	// moment; the loser of that race is not a thief.
+	if revokedAgo.Valid && revokedAgo.Int64 < refreshReuseGrace {
+		return nil, ErrNotFound
+	}
+	if revokedAgo.Valid {
+		// A refresh token is single use. One presented again was copied: the
+		// thief or the owner has already used it. End every session of the
+		// account so the copy is worthless; the owner signs in again.
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE refresh_tokens SET revoked_at = NOW(6) WHERE user_id = ? AND revoked_at IS NULL`, userID); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return nil, ErrTokenReused
+	}
+	if !live {
+		return nil, ErrNotFound
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE refresh_tokens SET revoked_at = NOW(6) WHERE token_hash = ?`, oldHash); err != nil {
 		return nil, err
@@ -261,9 +292,16 @@ func (s *Store) Audit(ctx context.Context, actorID, actorRole, action, entity, e
 	_, _ = s.DB.ExecContext(ctx, `INSERT INTO audit_log (`+cols+`) VALUES (`+vals+`)`, args...)
 }
 
-// ClearAudit empties the trail and reports how many rows were removed.
-func (s *Store) ClearAudit(ctx context.Context) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM audit_log`)
+// AuditRetentionYears is how long audit entries are kept. The trail is the
+// evidence for every mark, appointment and override, so it is never emptied:
+// only entries past this age can be purged.
+const AuditRetentionYears = 5
+
+// PurgeAudit removes entries older than the retention period and reports how
+// many rows went.
+func (s *Store) PurgeAudit(ctx context.Context) (int64, error) {
+	res, err := s.DB.ExecContext(ctx,
+		`DELETE FROM audit_log WHERE created_at < NOW(6) - INTERVAL ? YEAR`, AuditRetentionYears)
 	if err != nil {
 		return 0, err
 	}

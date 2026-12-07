@@ -233,7 +233,7 @@ export default function ScriptDetail() {
             </div>
           )}
 
-          {!isEvaluator && script && (
+          {!isEvaluator && script && status === 'RESOLVED' && (
             <div className="card stack">
               <h2>Board override</h2>
               <form
@@ -249,7 +249,7 @@ export default function ScriptDetail() {
                 </div>
                 <div className="field">
                   <label>Reason</label>
-                  <input required value={overrideNote} onChange={(e) => setOverrideNote(e.target.value)} />
+                  <input required minLength={5} value={overrideNote} onChange={(e) => setOverrideNote(e.target.value)} />
                 </div>
                 <button className="btn" disabled={busy}>Apply override</button>
               </form>

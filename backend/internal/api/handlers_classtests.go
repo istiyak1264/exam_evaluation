@@ -732,6 +732,10 @@ func (s *Server) handleAIEvaluateSubmission(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusConflict, "the AI is already marking this answer")
 		return
 	}
+	if !s.allowAI(r) {
+		writeErr(w, http.StatusTooManyRequests, "too many AI marking requests; wait a minute")
+		return
+	}
 	s.queueAI(sub.ID)
 	s.audit(r, "CLASS_TEST_AI_REQUESTED", "class_test", t.ID, map[string]any{"submission": sub.ID})
 	writeJSON(w, http.StatusAccepted, map[string]any{"queued": 1})
@@ -758,6 +762,10 @@ func (s *Server) handleAIEvaluateTest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "malformed JSON body")
 		return
 	}
+	if !s.allowAI(r) {
+		writeErr(w, http.StatusTooManyRequests, "too many AI marking requests; wait a minute")
+		return
+	}
 	ids, err := s.DB.SubmissionsAwaitingAI(r.Context(), t.ID, req.All)
 	if err != nil {
 		mapStoreErr(w, err)
@@ -771,6 +779,14 @@ func (s *Server) handleAIEvaluateTest(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- AI marking ----------
+
+// aiRequestLimit caps a teacher's AI marking requests per limiter window (a
+// minute): each one can send a whole class's answers to a paid service.
+const aiRequestLimit = 10
+
+func (s *Server) allowAI(r *http.Request) bool {
+	return s.Limiter.allowLimit("ai|"+userFrom(r.Context()).ID, aiRequestLimit)
+}
 
 // queueAI marks a submission pending and runs the AI in the background, at most
 // aiWorkers at a time. The teacher's page polls for the result.
@@ -968,12 +984,22 @@ func (s *Server) handleClassFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, id, _ := strings.Cut(claims.ScriptID, ":")
+	// Access is checked again now, not only when the link was issued: in the
+	// link's ten minutes a teacher may lose the course, or a test go back to
+	// draft.
+	r = r.WithContext(contextWith(r.Context(), ctxUser, u))
+	student := u.Role == string(auth.RoleStudent)
 	var key, typ *string
 	switch kind {
 	case "q":
-		t, err := s.DB.ClassTestByID(r.Context(), id)
+		var t *models.ClassTest
+		if student {
+			t, _, err = s.studentTest(r, id)
+		} else {
+			t, err = s.manageableTest(r, id)
+		}
 		if err != nil {
-			mapStoreErr(w, err)
+			classErr(w, err)
 			return
 		}
 		key, typ = t.QuestionFileKey, t.QuestionFileType
@@ -981,6 +1007,16 @@ func (s *Server) handleClassFile(w http.ResponseWriter, r *http.Request) {
 		sub, err := s.DB.SubmissionByID(r.Context(), id)
 		if err != nil {
 			mapStoreErr(w, err)
+			return
+		}
+		if student {
+			st, err := s.mustStudentUser(r)
+			if err != nil || st.ID != sub.StudentID {
+				writeErr(w, http.StatusForbidden, "not your answer")
+				return
+			}
+		} else if _, err := s.manageableTest(r, sub.TestID); err != nil {
+			classErr(w, err)
 			return
 		}
 		key, typ = sub.AnswerFileKey, sub.AnswerFileType

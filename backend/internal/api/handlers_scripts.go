@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path"
@@ -14,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
 	"github.com/istiyak/exam-evaluation/internal/grading"
@@ -136,7 +139,19 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	key := path.Join("scripts", strings.ToLower(course.Code), code+".pdf")
+	// Refuse a duplicate before touching storage, and give every upload its own
+	// object name: storing under the code alone overwrote the PDF of the script
+	// that already had this code, and the clean-up after the failed insert then
+	// deleted it.
+	if taken, err := s.DB.ScriptTaken(r.Context(), code, courseID, studentID); err != nil {
+		mapStoreErr(w, err)
+		return
+	} else if taken {
+		writeErr(w, http.StatusConflict, "that script code or (course, student) pair is already registered")
+		return
+	}
+	key := path.Join("scripts", strings.ToLower(strings.ReplaceAll(course.Code, " ", "")),
+		code+"-"+uuid.NewString()[:8]+".pdf")
 	// Hash + page estimate on a tee so nothing is buffered twice.
 	hasher := sha256.New()
 	var counter countingWriter
@@ -273,6 +288,10 @@ func (s *Server) checkEvaluator(r *http.Request, id string) error {
 	if u.Role != string(auth.RoleEvaluator) || !u.IsActive {
 		return errors.New("examiners must be active evaluator accounts")
 	}
+	// An account linked to a student record is a candidate, not an examiner.
+	if _, err := s.DB.StudentByUserID(r.Context(), id); err == nil {
+		return errors.New("this account belongs to a student and cannot examine scripts")
+	}
 	return nil
 }
 
@@ -373,8 +392,19 @@ func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
 		mapStoreErr(w, err)
 		return
 	}
-	if req.Score == nil || *req.Score < 0 || *req.Score > sc.MaxMarks {
+	// The board corrects a result; it does not replace the examiners. Before
+	// the script is resolved an override would skip double-blind marking.
+	if sc.Status != "RESOLVED" {
+		writeErr(w, http.StatusConflict, "only a resolved result can be overridden; the examiners have not finished marking")
+		return
+	}
+	if req.Score == nil || math.IsNaN(*req.Score) || *req.Score < 0 || *req.Score > sc.MaxMarks {
 		writeErr(w, http.StatusUnprocessableEntity, "score must be between 0 and "+trimZero(sc.MaxMarks))
+		return
+	}
+	req.Note = strings.TrimSpace(req.Note)
+	if len(req.Note) < 5 {
+		writeErr(w, http.StatusUnprocessableEntity, "give the reason for the override (the board's decision)")
 		return
 	}
 	if err := s.DB.OverrideResult(r.Context(), sc.ID, *req.Score, userFrom(r.Context()).ID, req.Note); err != nil {

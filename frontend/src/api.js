@@ -48,6 +48,9 @@ async function refreshOnce() {
         body: JSON.stringify({ refresh_token: rt }),
       })
       if (!res.ok) {
+        // Another tab may have refreshed with this same token a moment ago and
+        // stored a new pair: use that instead of signing everyone out.
+        if (tokens.refresh && tokens.refresh !== rt) return true
         tokens.clear('expired')
         return false
       }
