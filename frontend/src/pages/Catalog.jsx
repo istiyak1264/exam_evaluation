@@ -151,7 +151,7 @@ export default function Catalog() {
           <h1>Sessions, courses & students</h1>
           <p>Master data. A script can only be registered against an existing course and student.</p>
         </div>
-        <select value={sessionId} onChange={(e) => setSessionId(e.target.value)} style={{ padding: '.5rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+        <select value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
           <option value="">All sessions</option>
           {sessions.data?.sessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
@@ -166,7 +166,7 @@ export default function Catalog() {
             e.preventDefault()
             void run(async () => { await api.createSession(sesName); setSesName('') }, 'Session created.')
           }}>
-            <input required placeholder="2022-23" value={sesName} onChange={(e) => setSesName(e.target.value)} style={{ padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8, flex: 1 }} />
+            <input required placeholder="2022-23" value={sesName} onChange={(e) => setSesName(e.target.value)} className="grow" />
             <button className="btn primary">Add session</button>
           </form>
           <div className="table-scroll"><table>
@@ -214,7 +214,7 @@ export default function Catalog() {
                       aria-label={`Teacher of ${c.code}`}
                       value={c.instructor_id ?? ''}
                       onChange={(e) => void run(() => api.setCourseTeacher(c.id, e.target.value), e.target.value ? `Teacher appointed to ${c.code}.` : `Teacher removed from ${c.code}.`)}
-                      style={{ padding: '.35rem', border: '1px solid var(--line)', borderRadius: 6, maxWidth: 200 }}
+                      style={{ maxWidth: 200 }}
                     >
                       <option value="">— none —</option>
                       {teachers.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
@@ -257,10 +257,10 @@ export default function Catalog() {
           if (!sessionId) { setMsg('Pick a session first.'); return }
           void run(() => api.createStudent({ ...stuForm, session_id: sessionId }), 'Student added.')
         }}>
-          <input required placeholder="Student ID" value={stuForm.student_no} onChange={(e) => setStuForm({ ...stuForm, student_no: e.target.value })} style={{ padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8 }} />
-          <input required placeholder="Registration no" value={stuForm.registration_no} onChange={(e) => setStuForm({ ...stuForm, registration_no: e.target.value })} style={{ padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8 }} />
-          <input required placeholder="Full name" value={stuForm.full_name} onChange={(e) => setStuForm({ ...stuForm, full_name: e.target.value })} style={{ padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8, flex: 1 }} />
-          <input placeholder="Email (optional)" value={stuForm.email} onChange={(e) => setStuForm({ ...stuForm, email: e.target.value })} style={{ padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8 }} />
+          <input required placeholder="Student ID" value={stuForm.student_no} onChange={(e) => setStuForm({ ...stuForm, student_no: e.target.value })} />
+          <input required placeholder="Registration no" value={stuForm.registration_no} onChange={(e) => setStuForm({ ...stuForm, registration_no: e.target.value })} />
+          <input required placeholder="Full name" value={stuForm.full_name} onChange={(e) => setStuForm({ ...stuForm, full_name: e.target.value })} className="grow" />
+          <input placeholder="Email (optional)" value={stuForm.email} onChange={(e) => setStuForm({ ...stuForm, email: e.target.value })} />
           <button className="btn primary">Add student</button>
         </form>
         {students.data?.students.length === 0 && <Empty>No students.</Empty>}
@@ -276,7 +276,7 @@ export default function Catalog() {
                       <select
                         defaultValue=""
                         onChange={(e) => { if (e.target.value) void run(() => api.linkStudentUser(s.id, e.target.value), 'Portal account linked.') }}
-                        style={{ padding: '.35rem', border: '1px solid var(--line)', borderRadius: 6 }}
+
                       >
                         <option value="">link account…</option>
                         {(portalUsers.data?.users ?? []).map((u) => (

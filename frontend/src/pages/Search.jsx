@@ -61,15 +61,15 @@ export default function Search() {
       <form className="card row" onSubmit={run}>
         <input
           value={q} onChange={(e) => setQ(e.target.value)} placeholder={isAdmin ? 'Name, matriculation number, session or code' : 'Cover-sheet code'}
-          style={{ flex: 2, minWidth: 240, padding: '.55rem .7rem', border: '1px solid var(--line)', borderRadius: 8 }}
+          className="grow"
         />
         {isAdmin && (
-          <select value={sessionId} onChange={(e) => setSessionId(e.target.value)} style={{ padding: '.55rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+          <select value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
             <option value="">Any session</option>
             {sessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         )}
-        <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ padding: '.55rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+        <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Any stage</option>
           {['EVAL_PENDING', 'THIRD_REVIEW', 'RESOLVED'].map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ').toLowerCase()}</option>)}
         </select>

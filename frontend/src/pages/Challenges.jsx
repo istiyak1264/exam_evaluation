@@ -61,7 +61,7 @@ export default function Challenges() {
                 placeholder="Decision note"
                 value={notes[c.id] ?? ''}
                 onChange={(e) => setNotes({ ...notes, [c.id]: e.target.value })}
-                style={{ flex: 1, padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8 }}
+                className="grow"
               />
               <button className="btn accent sm" onClick={() => void decide(c.id, 'UPHELD')}>Uphold</button>
               <button className="btn sm" onClick={() => void decide(c.id, 'DISMISSED')}>Dismiss</button>

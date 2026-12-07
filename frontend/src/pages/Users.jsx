@@ -45,7 +45,7 @@ export default function Users() {
           <h1>People</h1>
           <p>Administrators, examiners and students. Deactivating keeps history intact.</p>
         </div>
-        <select value={role} onChange={(e) => setRole(e.target.value)} style={{ padding: '.5rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+        <select value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="">All roles</option>
           {ROLES.map((r) => <option key={r} value={r}>{r.replace('_', ' ').toLowerCase()}</option>)}
         </select>
@@ -85,7 +85,7 @@ export default function Users() {
                   <td>{u.full_name}</td>
                   <td className="mono">{u.email}</td>
                   <td>
-                    <select value={u.role} onChange={(e) => void changeRole(u.id, e.target.value)} style={{ padding: '.35rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+                    <select value={u.role} onChange={(e) => void changeRole(u.id, e.target.value)}>
                       {ROLES.map((r) => <option key={r} value={r}>{r.toLowerCase()}</option>)}
                     </select>
                   </td>

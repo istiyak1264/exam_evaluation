@@ -22,9 +22,9 @@ export default function Scripts() {
       <form className="card row" onSubmit={(e) => { e.preventDefault(); setTerm(q) }}>
         <input
           placeholder="Code, student name or matriculation number"
-          value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 220, padding: '.5rem .7rem', border: '1px solid var(--line)', borderRadius: 8 }}
+          value={q} onChange={(e) => setQ(e.target.value)} className="grow"
         />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ padding: '.5rem', borderRadius: 8, border: '1px solid var(--line)' }}>
+        <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All stages</option>
           {['REGISTERED', 'ASSIGNED', 'EVAL_PENDING', 'THIRD_REVIEW', 'RESOLVED'].map((s) => (
             <option key={s} value={s}>{s.replace(/_/g, ' ').toLowerCase()}</option>

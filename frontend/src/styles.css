@@ -640,3 +640,39 @@ img, iframe, video { max-width: 100%; }
   .teacher-grid { grid-template-columns: 1fr; }
   .teacher { padding: .9rem; }
 }
+
+/* =====================================================================
+   Form controls: one size and shape everywhere. Pages no longer style
+   their inputs inline. 16px text stops iPhones zooming in on focus.
+   ===================================================================== */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+select, textarea, .picker-trigger {
+  box-sizing: border-box; min-height: 44px; padding: .55rem .75rem;
+  font-size: 1rem; line-height: 1.35; color: var(--ink);
+  background-color: #fff; border: 1px solid #bdb7ab; border-radius: var(--radius);
+}
+select[multiple], select[size] { min-height: 0; padding: .25rem; }
+textarea { min-height: 6rem; }
+input[type="file"] { min-height: 44px; font-size: .95rem; }
+input:hover, select:hover, textarea:hover, .picker-trigger:hover { border-color: #9aa89f; }
+input:focus, select:focus, textarea:focus { border-color: var(--green); }
+.field input, .field select, .field textarea { font-size: 1rem; }
+.field-row .field input, .field-row .field select, .row-fields .field select { height: auto; min-height: 44px; }
+.auth-card .field input { min-height: 44px; }
+.pw-wrap input { padding-right: 4.6rem; }
+.grow { flex: 1 1 14rem; min-width: 0; }
+
+/* compact controls inside table rows */
+td select, td input:not([type="checkbox"]):not([type="radio"]) { min-height: 34px; padding: .3rem .5rem; font-size: .88rem; }
+
+@media (max-width: 640px) {
+  .field input, .field select { min-height: 44px; }
+  /* every stand-alone control on a phone is a full-width box of the same height */
+  .row > input:not([type="checkbox"]):not([type="radio"]), .row > select, .row > textarea, .row > .picker, .page-head > select { flex: 1 1 100%; width: 100%; }
+  .row > .picker .picker-trigger { width: 100%; }
+  .card.row > .btn, form.row > .btn { flex: 1 1 100%; }
+}
+
+/* course picker: one line like the other boxes; long names end in an ellipsis */
+.picker-trigger > span:first-child { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-trigger { min-width: 0; }
