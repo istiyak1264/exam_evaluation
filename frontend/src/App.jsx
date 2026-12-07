@@ -9,6 +9,7 @@ import Dashboard from './pages/Dashboard'
 import Scripts from './pages/Scripts'
 import RegisterScript from './pages/RegisterScript'
 import ScriptDetail from './pages/ScriptDetail'
+import CoverSheet from './pages/CoverSheet'
 import Queue from './pages/Queue'
 import Search from './pages/Search'
 import MyResults from './pages/MyResults'
@@ -162,6 +163,8 @@ export default function App() {
                 <Route path="/dashboard" element={<Guard roles={['ADMIN']}><Dashboard /></Guard>} />
                 <Route path="/scripts" element={<Guard roles={['ADMIN']}><Scripts /></Guard>} />
                 <Route path="/scripts/new" element={<Guard roles={['ADMIN']}><RegisterScript /></Guard>} />
+                <Route path="/scripts/cover" element={<Guard roles={['ADMIN']}><CoverSheet /></Guard>} />
+                <Route path="/scripts/:id/cover" element={<Guard roles={['ADMIN']}><CoverSheet /></Guard>} />
                 <Route path="/scripts/:id" element={<Guard roles={['ADMIN', 'EVALUATOR']}><ScriptDetail /></Guard>} />
                 <Route path="/queue" element={<Guard roles={['EVALUATOR']}><Queue /></Guard>} />
                 <Route path="/search" element={<Guard roles={['ADMIN', 'EVALUATOR']}><Search /></Guard>} />

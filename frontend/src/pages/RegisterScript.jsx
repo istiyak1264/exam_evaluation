@@ -77,12 +77,16 @@ export default function RegisterScript() {
         <div>
           <h1>Register a script</h1>
         </div>
-        <Link className="btn" to="/scripts">Back to scripts</Link>
+        <div className="row">
+          <Link className="btn" to="/scripts/cover">Blank cover page</Link>
+          <Link className="btn" to="/scripts">Back to scripts</Link>
+        </div>
       </div>
 
       {done && (
         <Note kind="info">
           Registered. Cover-sheet code <strong className="mono">{done.code}</strong> — write this on the script bundle.{' '}
+          <Link to={`/scripts/${done.id}/cover`}>Print the cover page</Link>{' · '}
           <Link to={`/scripts/${done.id}`}>Open the script</Link>
         </Note>
       )}

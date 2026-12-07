@@ -83,25 +83,26 @@ type ScriptBlind struct {
 
 // Script is the full staff/admin view including the identity unmasking.
 type Script struct {
-	ID           string     `json:"id"`
-	Code         string     `json:"script_code"`
-	Status       string     `json:"status"`
-	CourseID     string     `json:"course_id"`
-	CourseCode   string     `json:"course_code"`
-	CourseTitle  string     `json:"course_title"`
-	MaxMarks     float64    `json:"max_marks"`
-	StudentID    string     `json:"student_id"`
-	StudentNo    string     `json:"student_no"`
-	StudentName  string     `json:"student_name"`
-	SessionName  string     `json:"session"`
-	PageCount    *int       `json:"page_count,omitempty"`
-	PDFBytes     int64      `json:"pdf_bytes"`
-	Marks        []Mark     `json:"marks"`
-	FinalMarks   *float64   `json:"final_marks,omitempty"`
-	Gap          *float64   `json:"gap,omitempty"`
-	Method       *string    `json:"method,omitempty"`
-	RegisteredAt time.Time  `json:"registered_at"`
-	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	ID             string     `json:"id"`
+	Code           string     `json:"script_code"`
+	Status         string     `json:"status"`
+	CourseID       string     `json:"course_id"`
+	CourseCode     string     `json:"course_code"`
+	CourseTitle    string     `json:"course_title"`
+	MaxMarks       float64    `json:"max_marks"`
+	StudentID      string     `json:"student_id"`
+	StudentNo      string     `json:"student_no"`
+	StudentName    string     `json:"student_name"`
+	RegistrationNo *string    `json:"registration_no,omitempty"`
+	SessionName    string     `json:"session"`
+	PageCount      *int       `json:"page_count,omitempty"`
+	PDFBytes       int64      `json:"pdf_bytes"`
+	Marks          []Mark     `json:"marks"`
+	FinalMarks     *float64   `json:"final_marks,omitempty"`
+	Gap            *float64   `json:"gap,omitempty"`
+	Method         *string    `json:"method,omitempty"`
+	RegisteredAt   time.Time  `json:"registered_at"`
+	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
 }
 
 // ResultRow powers the search screen and the student portal.

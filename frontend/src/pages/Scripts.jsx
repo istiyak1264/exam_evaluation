@@ -16,7 +16,10 @@ export default function Scripts() {
           <h1>Scripts</h1>
           <p>Every registered script, its cover-sheet code and where it sits in the workflow.</p>
         </div>
-        <Link className="btn primary" to="/scripts/new">Register script</Link>
+        <div className="row">
+          <Link className="btn" to="/scripts/cover">Blank cover page</Link>
+          <Link className="btn primary" to="/scripts/new">Register script</Link>
+        </div>
       </div>
 
       <form className="card row" onSubmit={(e) => { e.preventDefault(); setTerm(q) }}>

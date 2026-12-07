@@ -79,7 +79,7 @@ func (s *Store) CreateScript(ctx context.Context, in NewScript) (*models.Script,
 
 const scriptCols = `
 	sc.id, sc.script_code, sc.status, sc.course_id, c.code, c.title, c.max_marks,
-	st.id, st.student_no, st.full_name, ses.name, sc.page_count, sc.pdf_bytes, sc.registered_at, sc.resolved_at`
+	st.id, st.student_no, st.full_name, ses.name, sc.page_count, sc.pdf_bytes, sc.registered_at, sc.resolved_at, st.registration_no`
 
 const scriptFrom = `
 	FROM scripts sc
@@ -95,7 +95,7 @@ func scanScript(row scannable) (*models.Script, error) {
 	var m models.Script
 	var pages sql.NullInt64
 	err := row.Scan(&m.ID, &m.Code, &m.Status, &m.CourseID, &m.CourseCode, &m.CourseTitle, &m.MaxMarks,
-		&m.StudentID, &m.StudentNo, &m.StudentName, &m.SessionName, &pages, &m.PDFBytes, &m.RegisteredAt, &m.ResolvedAt)
+		&m.StudentID, &m.StudentNo, &m.StudentName, &m.SessionName, &pages, &m.PDFBytes, &m.RegisteredAt, &m.ResolvedAt, &m.RegistrationNo)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -196,7 +196,7 @@ func scanListRow(row scannable) (*models.Script, error) {
 	var pairs sql.NullString
 	var final, gap sql.NullFloat64
 	err := row.Scan(&m.ID, &m.Code, &m.Status, &m.CourseID, &m.CourseCode, &m.CourseTitle, &m.MaxMarks,
-		&m.StudentID, &m.StudentNo, &m.StudentName, &m.SessionName, &pages, &m.PDFBytes, &m.RegisteredAt, &m.ResolvedAt,
+		&m.StudentID, &m.StudentNo, &m.StudentName, &m.SessionName, &pages, &m.PDFBytes, &m.RegisteredAt, &m.ResolvedAt, &m.RegistrationNo,
 		&pairs, &final, &gap)
 	if err != nil {
 		return nil, mapErr(err)

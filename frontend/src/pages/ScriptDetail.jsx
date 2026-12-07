@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { api, money, when } from '../api'
 import { useAuth } from '../auth'
 import { PdfPanel } from '../components/PdfPanel'
@@ -91,6 +91,7 @@ export default function ScriptDetail() {
           {final !== null && <Grade grade={final >= 70 ? 'A' : final >= 60 ? 'B' : final >= 50 ? 'C' : final >= 45 ? 'D' : final >= 40 ? 'E' : 'F'} />}
         </div>
         </div>
+        {!isEvaluator && script && <Link className="btn" to={`/scripts/${id}/cover`}>Cover page</Link>}
       </div>
 
       {isEvaluator && (
