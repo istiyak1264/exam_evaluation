@@ -25,8 +25,11 @@
   --ok-soft: #e7f6ee;
   --focus: #ffdd00;
 
-  --sans: "Segoe UI", roboto, "Helvetica Neue", arial, system-ui, sans-serif;
-  --serif: georgia, "Times New Roman", "Noto Serif Bengali", serif;
+  /* Bangla glyphs come from the Bengali fonts each platform ships:
+     Noto (Android, Linux), Nirmala UI / Vrinda (Windows), Kohinoor / Bangla Sangam (Apple) */
+  --bangla: "Noto Sans Bengali", "Hind Siliguri", "Nirmala UI", "Kohinoor Bangla", "Bangla Sangam MN", vrinda, "SolaimanLipi";
+  --sans: "Segoe UI", roboto, "Helvetica Neue", arial, var(--bangla), system-ui, sans-serif;
+  --serif: georgia, "Times New Roman", "Noto Serif Bengali", var(--bangla), serif;
   --mono: ui-monospace, "SFMono-Regular", menlo, consolas, monospace;
 
   font-family: var(--sans);
@@ -753,3 +756,125 @@ h1.script-code { font-size: 1.6rem; letter-spacing: .02em; margin: .1rem 0 .2rem
 
 /* codes, IDs and numbers in tables stay on one line ("CSE 3103", "07 Dec 2026, 14:14") */
 td.mono:not(.wrap), td .mono { white-space: nowrap; }
+
+/* =====================================================================
+   Top bar: date, language, accessibility (as on the national portal)
+   ===================================================================== */
+
+.topbar { background: var(--green-dark); color: #dfe9e4; font-size: .82rem; }
+.topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 40px; }
+.topbar-date { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar-tools { display: flex; align-items: center; gap: .6rem; flex: none; }
+
+.lang-switch { display: inline-flex; border: 1px solid rgba(255, 255, 255, .35); border-radius: var(--radius); overflow: hidden; }
+.lang-switch button {
+  min-height: 30px; padding: .15rem .7rem; border: 0; background: transparent; color: #fff;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.lang-switch button + button { border-left: 1px solid rgba(255, 255, 255, .35); }
+.lang-switch button[lang="bn"] { font-family: var(--bangla), sans-serif; }
+.lang-switch button:hover { background: rgba(255, 255, 255, .12); }
+.lang-switch button[aria-pressed="true"] { background: var(--gold); color: #1d1606; }
+
+.topbar-btn {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 32px; padding: .15rem .75rem;
+  border: 1px solid rgba(255, 255, 255, .35); border-radius: var(--radius); background: transparent; color: #fff;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.topbar-btn:hover, .topbar-btn[aria-expanded="true"] { background: #fff; color: var(--green-dark); }
+
+/* accessibility panel */
+.a11y { position: relative; }
+.a11y-panel {
+  position: absolute; z-index: 900; right: 0; top: calc(100% + .5rem); width: 22rem;
+  background: #fff; color: var(--ink); border: 1px solid var(--line); border-top: 4px solid var(--gold);
+  border-radius: var(--radius); box-shadow: 0 18px 40px -12px rgba(8, 43, 31, .45); padding: 1rem; font-size: .9rem;
+}
+.a11y-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.a11y-head h2 { margin: 0; font-size: 1.05rem; color: var(--green-dark); }
+.a11y-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--ink-soft); }
+.a11y-x:hover { background: var(--green-soft); color: var(--green-dark); }
+
+.a11y-size { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-bottom: .6rem; }
+.a11y-size button, .a11y-grid button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+  min-height: 64px; padding: .45rem .35rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg); color: var(--ink); font: inherit; font-size: .8rem; line-height: 1.25; text-align: center; cursor: pointer;
+}
+.a11y-size button > span { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; color: var(--green-dark); line-height: 1; }
+.a11y-size button small { font-size: .74rem; color: var(--ink-soft); }
+.a11y-size button:disabled { opacity: .45; cursor: default; }
+.a11y-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .4rem; }
+.a11y-grid button { flex-direction: row; justify-content: flex-start; min-height: 48px; padding: .45rem .6rem; text-align: left; }
+.a11y-icon { flex: none; color: var(--green); }
+.a11y-size button:hover:not(:disabled), .a11y-grid button:hover { border-color: var(--green); background: var(--green-soft); }
+.a11y-grid button[aria-pressed="true"] { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
+.a11y-grid button[aria-pressed="true"] .a11y-icon { color: var(--gold); }
+.a11y-reset {
+  width: 100%; min-height: 42px; margin-top: .6rem; border: 1px solid var(--danger); border-radius: var(--radius);
+  background: #fff; color: var(--danger); font: inherit; font-weight: 700; cursor: pointer;
+}
+.a11y-reset:hover { background: var(--danger-soft); }
+.a11y-sr { display: block; margin-top: .75rem; font-weight: 600; }
+.a11y-note { margin: .5rem 0 0; color: var(--ink-soft); font-size: .78rem; }
+
+@media (max-width: 640px) {
+  .topbar { font-size: .78rem; }
+  .topbar .wrap { min-height: 44px; }
+  .topbar-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .topbar-btn { min-width: 40px; min-height: 36px; justify-content: center; padding: 0 .5rem; }
+  .lang-switch button { min-height: 36px; padding: .15rem .6rem; }
+  .a11y { position: static; }
+  .a11y-panel { position: absolute; left: .75rem; right: .75rem; width: auto; top: 46px; max-height: calc(100dvh - 60px); overflow-y: auto; }
+  .topbar .wrap { position: relative; }
+}
+@media (max-width: 380px) { .topbar-date { display: none; } .topbar .wrap { justify-content: flex-end; } }
+
+/* =====================================================================
+   Accessibility settings (classes on <html>, set by a11y.jsx)
+   ===================================================================== */
+
+/* monochrome and invert; images and PDFs are turned back so they read normally */
+html.a11y-mono { filter: grayscale(1); }
+html.a11y-invert { filter: invert(1) hue-rotate(180deg); }
+html.a11y-invert.a11y-mono { filter: invert(1) hue-rotate(180deg) grayscale(1); }
+html.a11y-invert img, html.a11y-invert iframe, html.a11y-invert video { filter: invert(1) hue-rotate(180deg); }
+html.a11y-invert body { background: var(--bg); }
+
+/* large cursor: a 40px arrow, and a 40px hand over anything clickable */
+html.a11y-cursor, html.a11y-cursor * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 24 24'%3E%3Cpath d='M4 2v18l5-4.8 3.2 7 3.3-1.5-3.2-6.9H19z' fill='%23000' stroke='%23fff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") 6 3, auto !important;
+}
+html.a11y-cursor a, html.a11y-cursor button, html.a11y-cursor summary, html.a11y-cursor select, html.a11y-cursor label,
+html.a11y-cursor a *, html.a11y-cursor button * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 24 24'%3E%3Cpath d='M9 11V4.5a1.5 1.5 0 0 1 3 0V10l.1-1.2a1.5 1.5 0 0 1 3 .2V11a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v3.5c0 3.6-2.6 6.5-6.5 6.5h-1.3c-2 0-3.5-.8-4.8-2.4L4.4 14.3a1.6 1.6 0 0 1 2.4-2.1L9 14.3z' fill='%23fff' stroke='%23000' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E") 14 4, pointer !important;
+}
+html.a11y-cursor input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), html.a11y-cursor textarea { cursor: text !important; }
+
+/* highlighted links: every link and link-button gets a bold yellow outline */
+html.a11y-links a { text-decoration: underline !important; text-decoration-thickness: 2px !important; text-underline-offset: 3px; outline: 3px solid #ffdd00; outline-offset: 2px; }
+html.a11y-links a:not(.btn):not(.navlink):not(.skip-link) { background: #ffdd00 !important; color: #111 !important; }
+
+/* highlighted headings */
+html.a11y-headings :is(h1, h2, h3, h4, h5, h6, .org) { background: #fff3b0 !important; color: #111 !important; outline: 2px solid var(--gold); outline-offset: 3px; }
+
+/* reading guide */
+.reading-guide {
+  position: fixed; z-index: 2000; left: 0; right: 0; top: 0; height: 12px; margin-top: 10px; pointer-events: none;
+  background: rgba(255, 221, 0, .5); border-top: 2px solid #111; border-bottom: 2px solid #111; will-change: transform;
+}
+
+/* stop animations and smooth scrolling */
+html.a11y-still *, html.a11y-still *::before, html.a11y-still *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+
+/* =====================================================================
+   Bangla interface
+   ===================================================================== */
+
+/* Bangla joins letters; spacing them out (small-caps labels) breaks the
+   joins, and capitals do not exist. Slightly more line height reads better. */
+html[lang="bn"] body { line-height: 1.65; }
+html[lang="bn"] :is(.caption, .who-role, th, .badge, .field label, .footer h2, .summary-key, .kpi .l, .row-fields label) { letter-spacing: normal; }
+html[lang="bn"] .org { font-family: "Noto Serif Bengali", var(--bangla), serif; }

@@ -50,14 +50,14 @@ export default function Directory() {
       <div className="page-head">
         <div>
           <h1>Directory</h1>
-          <p>{DEPARTMENT.name}, {DEPARTMENT.faculty}, {UNIVERSITY.name}. Source: <a href={UNIVERSITY.website}>pust.ac.bd</a>.</p>
+          <p>{DEPARTMENT.name}, {DEPARTMENT.faculty}, {UNIVERSITY.name}. <span>Source:</span> <a href={UNIVERSITY.website}>pust.ac.bd</a>.</p>
         </div>
       </div>
 
       <section className="card">
         <h2>{DEPARTMENT.name}</h2>
         <p className="hint">
-          Chairman: {DEPARTMENT.chairman} · <a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a> · {DEPARTMENT.phone}
+          <span>Chairman:</span> {DEPARTMENT.chairman} · <a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a> · {DEPARTMENT.phone}
         </p>
         <div className="teacher-grid">
           {CSE_FACULTY.filter((t) => !t.onLeave).map((t) => <Teacher key={t.email} t={t} />)}

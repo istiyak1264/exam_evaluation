@@ -98,7 +98,9 @@ function TeacherView() {
       <div className="page-head">
         <div>
           <h1>Class tests</h1>
-          <p>Set short tests for the courses you teach. Answers are marked by AI as they arrive{courses.data && !courses.data.ai_enabled ? ' (AI marking is switched off on this server, so mark them yourself)' : ''}; you review, change or confirm every mark before publishing.</p>
+          <p>{courses.data && !courses.data.ai_enabled
+            ? 'Set short tests for the courses you teach. AI marking is switched off on this server, so you mark the answers yourself and publish the results when ready.'
+            : 'Set short tests for the courses you teach. Answers are marked by AI as they arrive; you review, change or confirm every mark before publishing.'}</p>
         </div>
       </div>
 
@@ -120,7 +122,7 @@ function TeacherView() {
             <tbody>
               {tests.data.tests.map((t) => (
                 <tr key={t.id}>
-                  <td>{t.title}<div className="hint">out of {money(t.total_marks)}</div></td>
+                  <td>{t.title}<div className="hint">{`out of ${money(t.total_marks)}`}</div></td>
                   <td>{t.course_code}<div className="hint">{t.session}</div></td>
                   <td><Badge status={t.status} /></td>
                   <td className="hint">{t.due_at ? when(t.due_at) : '—'}</td>
@@ -159,7 +161,7 @@ function StudentView() {
               <span className="caption">{t.course_code} · {t.course_title}</span>
               <h2 style={{ margin: 0 }}>{t.title}</h2>
               <div className="hint">
-                Out of {money(t.total_marks)}{t.due_at ? ` · due ${when(t.due_at)}` : ''}
+                {`Out of ${money(t.total_marks)}`}{t.due_at && <> · <span>{`due ${when(t.due_at)}`}</span></>}
               </div>
             </div>
             <div className="row">

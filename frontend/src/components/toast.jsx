@@ -45,7 +45,7 @@ export function Toaster() {
       {items.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
           <span className="toast-text">{t.text}</span>
-          <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismiss(t.id)}>×</button>
+          <button type="button" className="toast-close" aria-label="Close notification" onClick={() => dismiss(t.id)}>×</button>
         </div>
       ))}
     </div>

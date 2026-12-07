@@ -248,7 +248,7 @@ function ReviewPanel({ test, sub, aiEnabled, onChanged }) {
         <p className="hint" style={{ margin: 0 }}>Your mark replaces the AI's. Students see it only after you publish results.</p>
         <div className="row-fields">
           <div className="field">
-            <label htmlFor="g-score">Marks out of {money(test.total_marks)}</label>
+            <label htmlFor="g-score">{`Marks out of ${money(test.total_marks)}`}</label>
             <input id="g-score" type="number" step="0.25" min="0" max={test.total_marks} required value={score} onChange={(e) => setScore(e.target.value)} />
           </div>
         </div>
@@ -446,7 +446,7 @@ export default function ClassTestDetail() {
           <h1>{t.title}</h1>
           <div className="row" style={{ marginTop: '.4rem' }}>
             <Badge status={t.status} />
-            <span className="hint">Out of {money(t.total_marks)}{t.due_at ? ` · due ${when(t.due_at)}` : ''}</span>
+            <span className="hint">{`Out of ${money(t.total_marks)}`}{t.due_at && <> · <span>{`due ${when(t.due_at)}`}</span></>}</span>
           </div>
         </div>
       </div>

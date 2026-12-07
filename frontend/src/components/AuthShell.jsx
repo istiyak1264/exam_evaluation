@@ -1,17 +1,21 @@
 import { Link } from 'react-router-dom'
 import { SkipLink } from './gov'
+import { TopBar } from '../a11y'
+import { useLang } from '../i18n'
 import { DEPARTMENT, EXAM_OFFICE, UNIVERSITY } from '../institution'
 
 export function AuthShell({ title, children }) {
+  const { lang } = useLang()
   return (
     <div className="auth-page">
       <SkipLink />
+      <TopBar />
       <div className="auth-sheet">
         <header className="auth-head">
           <img className="crest" src="/pust-logo.png" alt="" />
-          <div className="auth-id">
-            <div className="org">{UNIVERSITY.name}</div>
-            <div className="org-sub">{DEPARTMENT.name} · {EXAM_OFFICE.nameBn}</div>
+          <div className="auth-id" translate="no">
+            <div className="org">{lang === 'bn' ? UNIVERSITY.nameBn : UNIVERSITY.name}</div>
+            <div className="org-sub">{lang === 'bn' ? `${DEPARTMENT.nameBn} · ${EXAM_OFFICE.nameBn}` : `${DEPARTMENT.name} · ${EXAM_OFFICE.nameBn}`}</div>
           </div>
         </header>
 

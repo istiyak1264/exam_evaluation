@@ -1,3 +1,5 @@
+import { currentLang } from './i18n'
+
 // Thin API client: attaches the access token and refreshes once on 401.
 
 const ACCESS = 'see.access'
@@ -194,31 +196,35 @@ export function money(n) {
   return n === null || n === undefined ? '—' : n.toFixed(2)
 }
 
-// when: a readable Bangladesh time for pages ("13 Nov 2026, 14:02"); the audit
-// trail keeps whenBST, which adds seconds.
-const readable = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-})
-
-export function when(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : readable.format(d)
+// Dates are always shown in Bangladesh time (Asia/Dhaka), in the interface
+// language: "13 Nov 2026, 14:02" or "১৩ নভেম্বর, ২০২৬ ১৪:০২".
+// when is for pages; whenBST, with seconds, is for the audit trail.
+const formats = {}
+function fmt(kind) {
+  const lang = currentLang()
+  const key = kind + lang
+  if (!formats[key]) {
+    const opts = kind === 'readable'
+      ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+      : { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }
+    formats[key] = new Intl.DateTimeFormat(lang === 'bn' ? 'bn-BD' : 'en-GB', { timeZone: 'Asia/Dhaka', hour12: false, ...opts })
+  }
+  return formats[key]
 }
 
-// Bangladesh Standard Time (UTC+6), used wherever records are shown to staff.
-const bst = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Dhaka',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-})
+function valid(iso) {
+  if (!iso) return null
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+export function when(iso) {
+  const d = valid(iso)
+  return d ? fmt('readable').format(d) : '—'
+}
 
 export function whenBST(iso) {
-  if (!iso) return '—'
-  return `${bst.format(new Date(iso))} BST`
+  const d = valid(iso)
+  if (!d) return '—'
+  return currentLang() === 'bn' ? fmt('bst').format(d) : `${fmt('bst').format(d)} BST`
 }

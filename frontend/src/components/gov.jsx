@@ -1,7 +1,20 @@
 import { Link } from 'react-router-dom'
 
+import { A11Y_BUTTON_ID } from '../a11y'
+
+// Skip links: to the page content, and to the accessibility menu.
 export function SkipLink() {
-  return <a className="skip-link" href="#main">Skip to main content</a>
+  function toMenu(e) {
+    e.preventDefault()
+    document.getElementById(A11Y_BUTTON_ID)?.focus()
+    window.dispatchEvent(new Event('a11y:open'))
+  }
+  return (
+    <>
+      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href={`#${A11Y_BUTTON_ID}`} onClick={toMenu}>Go to accessibility menu</a>
+    </>
+  )
 }
 
 export function Breadcrumbs({ items = [] }) {

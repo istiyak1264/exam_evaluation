@@ -31,7 +31,7 @@ export function PdfView({ url, title }) {
         <iframe src={url} title={title} />
       </div>
       <div className="pdf-open-card">
-        <span className="hint">{title} (PDF). The link stays valid for 10 minutes.</span>
+        <span className="hint">{`${title} (PDF). The link stays valid for 10 minutes.`}</span>
         <a className="btn primary" href={url} target="_blank" rel="noreferrer">Open PDF</a>
       </div>
       <div className="pdf-open desk">

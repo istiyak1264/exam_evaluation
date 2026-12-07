@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
 import { SkipLink } from './components/gov'
+import { TopBar } from './a11y'
+import { useLang } from './i18n'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Scripts from './pages/Scripts'
@@ -54,6 +56,7 @@ const links = [
 function Layout({ children }) {
   const { user, signOut } = useAuth()
   const { pathname } = useLocation()
+  const { lang } = useLang()
 
   // On phones the menu is one swipeable line: bring the current page's item into view.
   useEffect(() => {
@@ -67,17 +70,18 @@ function Layout({ children }) {
   return (
     <div className="shell">
       <SkipLink />
+      <TopBar />
 
       <header className="masthead">
         <div className="wrap">
           <img className="crest" src="/pust-logo.png" alt={`${UNIVERSITY.name} crest`} />
-          <div className="identity">
-            <div className="org">{UNIVERSITY.name}</div>
-            <div className="org-sub">{DEPARTMENT.name} · {UNIVERSITY.nameBn}</div>
+          <div className="identity" translate="no">
+            <div className="org">{lang === 'bn' ? UNIVERSITY.nameBn : UNIVERSITY.name}</div>
+            <div className="org-sub">{lang === 'bn' ? `${DEPARTMENT.nameBn} · ${UNIVERSITY.name}` : `${DEPARTMENT.name} · ${UNIVERSITY.nameBn}`}</div>
           </div>
           <div className="who">
             <span className="who-name">{user?.full_name}</span>
-            <span className="who-role">{user?.role.replace('_', ' ')}</span>
+            <span className="who-role">{user?.role}</span>
             <NavLink to="/account" className="btn sm secondary">Account</NavLink>
             <button className="btn sm secondary" onClick={() => void signOut()}>Sign out</button>
           </div>
@@ -106,9 +110,9 @@ function Layout({ children }) {
       <footer className="footer">
         <div className="wrap footer-grid">
           <div>
-            <h2>Department of {DEPARTMENT.short}</h2>
+            <h2>{`Department of ${DEPARTMENT.short}`}</h2>
             <ul className="footer-list">
-              <li>Chairman: {DEPARTMENT.chairman}</li>
+              <li>{`Chairman: ${DEPARTMENT.chairman}`}</li>
               <li><a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a></li>
               <li className="nowrap">{DEPARTMENT.phone}</li>
               <li><NavLink to="/directory">Faculty &amp; staff directory</NavLink></li>
@@ -126,14 +130,14 @@ function Layout({ children }) {
             <h2>{UNIVERSITY.short}</h2>
             <ul className="footer-list">
               <li>{UNIVERSITY.location}</li>
-              <li className="nowrap">Phone {UNIVERSITY.phone}</li>
-              <li className="nowrap">Fax {UNIVERSITY.fax}</li>
-              <li><a href={UNIVERSITY.website} target="_blank" rel="noreferrer">pust.ac.bd</a> · Founded {UNIVERSITY.founded}</li>
+              <li className="nowrap"><span>Phone</span> {UNIVERSITY.phone}</li>
+              <li className="nowrap"><span>Fax</span> {UNIVERSITY.fax}</li>
+              <li><a href={UNIVERSITY.website} target="_blank" rel="noreferrer">pust.ac.bd</a> · <span>{`Founded ${UNIVERSITY.founded}`}</span></li>
             </ul>
           </div>
         </div>
         <div className="wrap copyright">
-          <span>© {new Date().getFullYear()} {DEPARTMENT.name}, {UNIVERSITY.name}.</span>
+          <span>{`© ${new Date().getFullYear()} ${DEPARTMENT.name}, ${UNIVERSITY.name}.`}</span>
         </div>
       </footer>
     </div>
@@ -142,6 +146,7 @@ function Layout({ children }) {
 
 export default function App() {
   const { user, loading } = useAuth()
+  useLang() // re-render the pages when the language changes (dates, numbers)
   return (
     <>
       <Toaster />

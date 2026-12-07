@@ -81,13 +81,13 @@ export default function ScriptDetail() {
       <div className="page-head">
         <div>
         <Caption>
-          {blind?.course_code ?? script?.course_code} · {blind?.course_title ?? script?.course_title} · paper out of {maxMarks}
-          {!isEvaluator && script ? ` · ${script.page_count ?? '?'} page(s)` : ''}
+          {blind?.course_code ?? script?.course_code} · {blind?.course_title ?? script?.course_title} · <span>{`paper out of ${maxMarks}`}</span>
+          {!isEvaluator && script && <> · <span>{`${script.page_count ?? '?'} page(s)`}</span></>}
         </Caption>
         <h1 className="mono script-code">{blind?.script_code ?? script?.script_code}</h1>
         <div className="row" style={{ marginTop: '.6rem' }}>
           <Badge status={status} />
-          {final !== null && <strong className="mono">Final {money(final)}</strong>}
+          {final !== null && <strong><span>Final</span> <span className="mono">{money(final)}</span></strong>}
           {final !== null && <Grade grade={final >= 70 ? 'A' : final >= 60 ? 'B' : final >= 50 ? 'C' : final >= 45 ? 'D' : final >= 40 ? 'E' : 'F'} />}
         </div>
         </div>
@@ -171,7 +171,7 @@ export default function ScriptDetail() {
             >
               <h2>Submit your mark</h2>
               <div className="field">
-                <label>Score out of {maxMarks}</label>
+                <label>{`Score out of ${maxMarks}`}</label>
                 <input type="number" step="0.01" min="0" max={maxMarks} required value={score} onChange={(e) => setScore(e.target.value)} />
               </div>
               <div className="field">

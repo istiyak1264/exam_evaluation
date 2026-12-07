@@ -59,7 +59,7 @@ export default function Scripts() {
           </table></div>
         </div>
       )}
-      {data && <p className="hint">{data.scripts.length} shown · final marks are averaged below a 13-mark gap and mediated by a third examiner at or above it.</p>}
+      {data && <p className="hint">{`${data.scripts.length} shown`} · <span>Final marks are averaged below a 13-mark gap and mediated by a third examiner at or above it.</span></p>}
       {false && money(0)}
     </div>
   )

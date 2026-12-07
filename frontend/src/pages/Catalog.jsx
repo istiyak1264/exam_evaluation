@@ -235,7 +235,7 @@ export default function Catalog() {
         )}
 
         <details>
-          <summary className="hint">Full curriculum ({catalog.data?.courses.length ?? 0} courses)</summary>
+          <summary className="hint">{`Full curriculum (${catalog.data?.courses.length ?? 0} courses)`}</summary>
           {terms.map(([term, list]) => (
             <div key={term} style={{ marginTop: '.8rem' }}>
               <strong>{term}</strong>

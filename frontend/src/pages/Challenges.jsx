@@ -46,7 +46,7 @@ export default function Challenges() {
           <div className="spread">
             <div>
               <strong>{c.student_name} <span className="mono hint">{c.student_no}</span></strong>
-              <div className="hint">{c.course_code} · script <span className="mono">{c.script_code}</span> · {when(c.created_at)}</div>
+              <div className="hint">{c.course_code} · <span>script</span> <span className="mono">{c.script_code}</span> · {when(c.created_at)}</div>
             </div>
             <div className="row">
               <Badge status={c.status} />
