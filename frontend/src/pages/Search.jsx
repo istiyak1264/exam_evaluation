@@ -85,7 +85,7 @@ export default function Search() {
       {rows && rows.length > 0 && (
         <div className="card">
           <div className="table-scroll"><table>
-            <thead><tr><th>Code</th><th>Student</th><th>Session</th><th>Course</th><th>Stage</th><th>Final</th><th>Grade</th><th>Challenge</th><th /></tr></thead>
+            <thead><tr><th>Code</th><th>Student</th><th>Session</th><th>Course</th><th>Stage</th><th>Final</th><th>Grade</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.script_id}>
@@ -96,7 +96,6 @@ export default function Search() {
                   <td><Badge status={r.status} /></td>
                   <td className="mono">{money(r.final_marks)}{r.passed === false && <div className="badge danger">fail</div>}</td>
                   <td><Grade grade={r.grade} /></td>
-                  <td>{r.challenge_status ? <Badge status={r.challenge_status} /> : <span className="hint">—</span>}</td>
                   <td><Link className="btn sm" to={`/scripts/${r.script_id}`}>Open</Link></td>
                 </tr>
               ))}

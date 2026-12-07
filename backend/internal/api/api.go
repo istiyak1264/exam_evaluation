@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,7 +48,6 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	mux.HandleFunc("GET /api/meta", s.handleMeta)
 
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/refresh", s.handleRefresh)
@@ -68,7 +68,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/students/{id}/link-user", s.authed(s.handleLinkStudentUser, auth.RoleAdmin))
 	mux.Handle("DELETE /api/students/{id}", s.authed(s.handleDeleteStudent, auth.RoleAdmin))
 
-	mux.Handle("GET /api/courses", s.authed(s.handleListCourses, auth.RoleAdmin, auth.RoleEvaluator))
+	mux.Handle("GET /api/courses", s.authed(s.handleListCourses, auth.RoleAdmin))
 	mux.Handle("POST /api/courses", s.authed(s.handleCreateCourse, auth.RoleAdmin))
 	mux.Handle("DELETE /api/courses/{id}", s.authed(s.handleDeleteCourse, auth.RoleAdmin))
 
@@ -87,18 +87,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/scripts/{id}/pdf", s.handlePDF)
 
 	// Marks.
-	mux.Handle("POST /api/scripts/{id}/marks", s.authed(s.handleSubmitMark, auth.RoleEvaluator, auth.RoleAdmin))
+	mux.Handle("POST /api/scripts/{id}/marks", s.authed(s.handleSubmitMark, auth.RoleEvaluator))
 	mux.Handle("GET /api/queue", s.authed(s.handleQueue, auth.RoleEvaluator))
 	mux.Handle("POST /api/scripts/{id}/override", s.authed(s.handleOverride, auth.RoleAdmin))
 
 	// Retrieval.
 	mux.Handle("GET /api/results", s.authed(s.handleSearch, auth.RoleAdmin, auth.RoleEvaluator))
 	mux.Handle("GET /api/results/mine", s.authed(s.handleMyResults, auth.RoleStudent))
-
-	// Challenges.
-	mux.Handle("GET /api/challenges", s.authed(s.handleListChallenges, auth.RoleAdmin))
-	mux.Handle("POST /api/challenges", s.authed(s.handleCreateChallenge, auth.RoleStudent))
-	mux.Handle("PATCH /api/challenges/{id}", s.authed(s.handleDecideChallenge, auth.RoleAdmin))
 
 	// Class tests: set by the course teacher, answered by students, marked by AI and/or the teacher.
 	mux.Handle("PATCH /api/courses/{id}", s.authed(s.handlePatchCourse, auth.RoleAdmin))
@@ -122,6 +117,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/admin/audit", s.authed(s.handleAudit, auth.RoleAdmin))
 	mux.Handle("DELETE /api/admin/audit", s.authed(s.handleClearAudit, auth.RoleAdmin))
 	mux.Handle("GET /api/export/results.csv", s.authed(s.handleExportCSV, auth.RoleAdmin))
+
+	// Anything else gets a plain JSON 404 instead of the framework's own text
+	// page, which would name the server software.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, http.StatusNotFound, "not found")
+	})
 
 	return s.chain(mux)
 }
@@ -171,19 +172,36 @@ func mapStoreErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrConflict):
 		writeErr(w, http.StatusConflict, "conflict: already exists")
 	case errors.Is(err, store.ErrState):
-		writeErr(w, http.StatusConflict, err.Error())
+		writeErr(w, http.StatusConflict, publicDetail(err, store.ErrState, "this cannot be done in the record's current state"))
 	case errors.Is(err, store.ErrInvalid):
-		writeErr(w, http.StatusUnprocessableEntity, err.Error())
+		writeErr(w, http.StatusUnprocessableEntity, publicDetail(err, store.ErrInvalid, "invalid input"))
 	default:
 		writeErr(w, http.StatusInternalServerError, "internal error")
 	}
 }
 
+// publicDetail returns the explanation a store error carries after its
+// sentinel ("<sentinel>: <detail>"), written for users, or fallback.
+func publicDetail(err, sentinel error, fallback string) string {
+	if d, ok := strings.CutPrefix(err.Error(), sentinel.Error()+": "); ok && d != "" {
+		return d
+	}
+	return fallback
+}
+
+// decode reads a JSON body. A body that does not decode gets one generic
+// answer: the decoder's own message would name its internals and the
+// server-side field names.
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		writeErr(w, http.StatusBadRequest, "malformed JSON body: "+err.Error())
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
+		writeErr(w, http.StatusBadRequest, "invalid request body")
 		return false
 	}
 	return true

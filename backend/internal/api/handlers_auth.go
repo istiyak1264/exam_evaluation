@@ -15,10 +15,10 @@ type loginReq struct {
 }
 
 type tokenResp struct {
-	AccessToken  string      `json:"access_token"`
-	RefreshToken string      `json:"refresh_token"`
-	ExpiresIn    int         `json:"expires_in"`
-	User         models.User `json:"user"`
+	AccessToken  string   `json:"access_token"`
+	RefreshToken string   `json:"refresh_token"`
+	ExpiresIn    int      `json:"expires_in"`
+	User         selfUser `json:"user"`
 }
 
 func (s *Server) issue(ctx context.Context, w http.ResponseWriter, u *models.User) {
@@ -40,7 +40,7 @@ func (s *Server) issue(ctx context.Context, w http.ResponseWriter, u *models.Use
 		AccessToken:  access,
 		RefreshToken: refresh,
 		ExpiresIn:    int(s.Cfg.AccessTTL.Seconds()),
-		User:         *u,
+		User:         selfView(u),
 	})
 }
 
@@ -50,10 +50,15 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	if len(req.Email) > 320 {
+		// No account has a longer address; a long one would only bloat the logs.
+		req.Email = req.Email[:320]
+	}
 	ip := s.clientIP(r)
 	// Per account and address, and a looser cap per address so one password
 	// cannot be sprayed across many accounts.
 	if !s.Limiter.allow(req.Email+"|"+ip) || !s.Limiter.allowLimit("ip|"+ip, s.Limiter.limit*loginIPFactor) {
+		s.log().Warn("login throttled", "email", req.Email, "ip", ip)
 		writeErr(w, http.StatusTooManyRequests, "too many attempts, wait a minute")
 		return
 	}
@@ -64,6 +69,18 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		auth.BurnPasswordCheck(req.Password)
 	}
 	if err != nil || !auth.CheckPassword(row.PasswordHash, req.Password) || !row.IsActive {
+		// Record the failure so repeated guessing shows in the log and the
+		// audit trail; the password itself is never logged.
+		reason, userID := "unknown email", ""
+		if err == nil {
+			reason, userID = "wrong password", row.ID
+			if !row.IsActive {
+				reason = "account disabled"
+			}
+		}
+		s.log().Warn("login failed", "email", req.Email, "ip", ip, "reason", reason)
+		s.DB.Audit(r.Context(), "", "", "LOGIN_FAILED", "user", userID,
+			map[string]any{"email": req.Email, "ip": ip, "reason": reason})
 		// Same message either way so accounts cannot be enumerated.
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
@@ -99,10 +116,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r.Context())
-	out := map[string]any{"user": u}
+	out := map[string]any{"user": selfView(u)}
 	if u.Role == string(auth.RoleStudent) {
 		if st, err := s.mustStudentUser(r); err == nil {
-			out["student"] = st
+			out["student"] = studentSelfView(st)
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

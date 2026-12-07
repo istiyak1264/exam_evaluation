@@ -194,6 +194,12 @@ func TestClassTestWorkflow(t *testing.T) {
 		t.Fatalf("marks leaked before publication: %v", my)
 	}
 
+	// An AI mark the AI flagged for a check cannot be published unreviewed:
+	// that is how an answer that talks the AI into a mark would reach students.
+	if st, b := h.do("PATCH", "/api/class-tests/"+testID, teacherTok, map[string]any{"results_published": true}); st != 409 {
+		t.Fatalf("published a flagged AI mark nobody checked: %d %v", st, b)
+	}
+
 	// The teacher overrides the AI; out-of-range marks are refused.
 	if st, _ := h.do("POST", "/api/class-submissions/"+subID+"/grade", teacherTok, map[string]any{"score": 21}); st != 422 {
 		t.Fatalf("score above total: %d", st)
@@ -245,6 +251,13 @@ func TestClassTestWorkflow(t *testing.T) {
 	}
 	if sub2.TeacherScore != nil || sub2.AIStatus != "DONE" {
 		t.Fatalf("resubmission kept stale marks: teacher=%v ai=%s", sub2.TeacherScore, sub2.AIStatus)
+	}
+	// The results are published, but this new AI mark was flagged and nobody
+	// has checked it: the student does not see it.
+	_, body = h.do("GET", "/api/class-tests/"+testID, stuTok, nil)
+	my = body["test"].(map[string]any)["my_submission"].(map[string]any)
+	if my["final_score"] != nil || my["ai_score"] != nil || my["ai_feedback"] != nil {
+		t.Fatalf("unchecked flagged AI mark shown after publication: %v", my)
 	}
 
 	// Another student's answer file is off limits.

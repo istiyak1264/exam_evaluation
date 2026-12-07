@@ -139,7 +139,7 @@ func (h *harness) markedScript(adminTok, course, student, code string) string {
 }
 
 // Deleting a session, course or student cascaded to its scripts, marks,
-// results and challenges: one click erased examination records.
+// and results: one click erased examination records.
 func TestDeleteRefusedOnceMarkingStarted(t *testing.T) {
 	h := newHarness(t)
 	_, adminTok := h.user(auth.RoleAdmin)
@@ -274,4 +274,163 @@ func TestAccountEmailNormalised(t *testing.T) {
 		"email": "not an email@", "full_name": "Bad", "role": "EVALUATOR", "password": "correct-horse-battery"}); st != 422 {
 		t.Fatalf("invalid email accepted: %d", st)
 	}
+}
+
+// An examiner keeps marking blind: an administrator cannot submit a mark, and
+// an examiner with scripts still to mark cannot be made an administrator
+// (who sees every student's name).
+func TestBlindMarkingCannotBeBypassed(t *testing.T) {
+	h := newHarness(t)
+	_, adminTok := h.user(auth.RoleAdmin)
+	ev1, _ := h.user(auth.RoleEvaluator)
+	ev2, _ := h.user(auth.RoleEvaluator)
+	student, course := h.fixtures(adminTok)
+	_, b := h.uploadScript(adminTok, course, student, "BLINDADM-"+h.sfx)
+	sid := b["script"].(map[string]any)["id"].(string)
+	h.do("POST", "/api/scripts/"+sid+"/assign", adminTok, map[string]any{"first_evaluator_id": ev1, "second_evaluator_id": ev2})
+
+	if st, _ := h.do("POST", "/api/scripts/"+sid+"/marks", adminTok, map[string]any{"score": 50}); st != 403 {
+		t.Fatalf("administrator submitted a mark: %d", st)
+	}
+	if st, b := h.do("PATCH", "/api/users/"+ev1, adminTok, map[string]any{"role": "ADMIN"}); st != 422 {
+		t.Fatalf("examiner with marking to do made administrator: %d %v", st, b)
+	}
+}
+
+// A change to an account is all or nothing: a refused field leaves every
+// other field as it was.
+func TestPatchUserIsAllOrNothing(t *testing.T) {
+	h := newHarness(t)
+	_, adminTok := h.user(auth.RoleAdmin)
+	ev1, _ := h.user(auth.RoleEvaluator)
+	ev2, _ := h.user(auth.RoleEvaluator)
+	student, course := h.fixtures(adminTok)
+	_, b := h.uploadScript(adminTok, course, student, "ATOMIC-"+h.sfx)
+	sid := b["script"].(map[string]any)["id"].(string)
+	h.do("POST", "/api/scripts/"+sid+"/assign", adminTok, map[string]any{"first_evaluator_id": ev1, "second_evaluator_id": ev2})
+
+	// Becoming a student is refused (marking still to do), so the account
+	// must not be disabled or get a new password either.
+	if st, b := h.do("PATCH", "/api/users/"+ev1, adminTok, map[string]any{
+		"is_active": false, "role": "STUDENT", "password": "a-new-password-123"}); st != 422 {
+		t.Fatalf("refused change: %d %v", st, b)
+	}
+	u, err := h.api.DB.UserByID(context.Background(), ev1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !u.IsActive || u.Role != "EVALUATOR" {
+		t.Fatalf("refused change was half applied: active=%v role=%s", u.IsActive, u.Role)
+	}
+}
+
+// Failed sign-ins are recorded, so password guessing shows in the audit trail.
+func TestFailedLoginIsAudited(t *testing.T) {
+	h := newHarness(t)
+	_, adminTok := h.user(auth.RoleAdmin)
+	email := "nobody-" + h.sfx + "@uni.test"
+	if st, _ := h.login(email, "wrong-password-123"); st != 401 {
+		t.Fatalf("login: %d", st)
+	}
+	_, audit := h.do("GET", "/api/admin/audit", adminTok, nil)
+	for _, e := range audit["entries"].([]any) {
+		m := e.(map[string]any)
+		if m["action"] == "LOGIN_FAILED" && m["meta"].(map[string]any)["email"] == email {
+			return
+		}
+	}
+	t.Fatal("failed sign-in not in the audit trail")
+}
+
+// Replies carry only what their page needs: a captured request reveals no
+// internal ids, server internals or other people's contact details.
+func TestResponsesDiscloseNoInternals(t *testing.T) {
+	h := newHarness(t)
+	_, adminTok := h.user(auth.RoleAdmin)
+	teacher, teacherTok := h.user(auth.RoleEvaluator)
+	stuUser, stuTok := h.user(auth.RoleStudent)
+	student, course := h.fixtures(adminTok)
+	h.do("POST", "/api/students/"+student+"/link-user", adminTok, map[string]any{"user_id": stuUser})
+
+	keys := func(m map[string]any) map[string]bool {
+		out := map[string]bool{}
+		for k := range m {
+			out[k] = true
+		}
+		return out
+	}
+	forbid := func(where string, m map[string]any, fields ...string) {
+		t.Helper()
+		for _, f := range fields {
+			if _, ok := m[f]; ok {
+				t.Errorf("%s discloses %q: %v", where, f, m)
+			}
+		}
+	}
+
+	// Unauthenticated: no version, no database detail, no framework error pages.
+	if st, _ := h.do("GET", "/api/meta", "", nil); st != 404 {
+		t.Errorf("/api/meta still served: %d", st)
+	}
+	st, body := h.do("GET", "/healthz", "", nil)
+	if st != 200 || len(body) != 1 || body["status"] != "ok" {
+		t.Errorf("healthz: %d %v", st, body)
+	}
+	if st, body := h.do("GET", "/api/does-not-exist", "", nil); st != 404 || body["error"] != "not found" {
+		t.Errorf("unknown route: %d %v", st, body)
+	}
+
+	// Malformed input gets a generic answer, not the decoder's own message.
+	st, body = h.do("POST", "/api/sessions", adminTok, map[string]any{"name": "x", "not_a_field": 1})
+	if st != 400 || body["error"] != "invalid request body" {
+		t.Errorf("unknown field: %d %v", st, body)
+	}
+	if st, body := h.do("POST", "/api/scripts/x/assign", adminTok, map[string]any{"first_evaluator_id": teacher, "second_evaluator_id": teacher}); st != 422 ||
+		strings.Contains(body["error"].(string), "invalid input:") {
+		t.Errorf("store error prefix leaked: %d %v", st, body)
+	}
+
+	// The signed-in student: own account and record, no internal ids.
+	_, me := h.do("GET", "/api/auth/me", stuTok, nil)
+	forbid("me.user", me["user"].(map[string]any), "created_at", "is_active")
+	forbid("me.student", me["student"].(map[string]any), "id", "user_id", "session_id", "email", "created_at")
+	_, mine := h.do("GET", "/api/results/mine", stuTok, nil)
+	forbid("results.student", mine["student"].(map[string]any), "id", "user_id", "session_id", "email")
+
+	// Examiners have no use for the full course list (with staff account ids).
+	if st, _ := h.do("GET", "/api/courses", teacherTok, nil); st != 403 {
+		t.Errorf("examiner read /api/courses: %d", st)
+	}
+
+	// A course teacher sees the class list by name and number only.
+	h.do("PATCH", "/api/courses/"+course, adminTok, map[string]any{"instructor_id": teacher})
+	st, ct := h.multipart("POST", "/api/class-tests", teacherTok, map[string]string{
+		"course_id": course, "title": "Quiz", "total_marks": "10", "question_text": "Q?", "model_answer": "A"}, nil, "")
+	if st != 201 {
+		t.Fatalf("class test: %d %v", st, ct)
+	}
+	_, view := h.do("GET", "/api/class-tests/"+ct["id"].(string), teacherTok, nil)
+	for _, s := range view["students"].([]any) {
+		if k := keys(s.(map[string]any)); len(k) != 3 || !k["id"] || !k["student_no"] || !k["full_name"] {
+			t.Errorf("class list entry discloses more than name and number: %v", s)
+		}
+	}
+	_, courses := h.do("GET", "/api/class-tests/courses", teacherTok, nil)
+	for _, c := range courses["courses"].([]any) {
+		forbid("teaching course", c.(map[string]any), "instructor_id", "script_count", "created_at")
+	}
+
+	// The student's view of a test and of their own answer: no internal ids,
+	// no model answer, no AI internals.
+	h.do("PATCH", "/api/class-tests/"+ct["id"].(string), teacherTok, map[string]any{"status": "OPEN"})
+	if st, b := h.multipart("POST", "/api/class-tests/"+ct["id"].(string)+"/submissions", stuTok,
+		map[string]string{"answer_text": "my answer"}, nil, ""); st != 201 {
+		t.Fatalf("answer: %d %v", st, b)
+	} else {
+		forbid("submit reply", b, "student_id", "test_id", "ai_status", "ai_flagged", "student_no")
+	}
+	_, sv := h.do("GET", "/api/class-tests/"+ct["id"].(string), stuTok, nil)
+	test := sv["test"].(map[string]any)
+	forbid("student test", test, "course_id", "session_id", "model_answer")
+	forbid("student answer", test["my_submission"].(map[string]any), "student_id", "test_id", "ai_status", "ai_flagged", "student_no")
 }

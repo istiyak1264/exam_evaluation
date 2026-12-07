@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/istiyak/exam-evaluation/internal/grading"
 	"github.com/istiyak/exam-evaluation/internal/models"
@@ -33,17 +32,13 @@ func (s *Store) searchResults(ctx context.Context, q, sessionID, courseID, statu
 	}
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT sc.id, sc.script_code, st.id, st.student_no, st.full_name, ses.name,
-		       c.code, c.title, sc.status, r.final_marks, c.pass_marks, f.stat,
+		       c.code, c.title, sc.status, r.final_marks, c.pass_marks,
 		       sc.registered_at, sc.resolved_at
 		FROM scripts sc
 		JOIN students st ON st.id = sc.student_id
 		JOIN academic_sessions ses ON ses.id = st.session_id
 		JOIN courses c ON c.id = sc.course_id
 		LEFT JOIN results r ON r.script_id = sc.id
-		LEFT JOIN LATERAL (
-			SELECT gc.status AS stat FROM grade_challenges gc
-			WHERE gc.script_id = sc.id ORDER BY gc.created_at DESC LIMIT 1
-		) f ON TRUE
 		WHERE (? = '' OR (? <> '' AND (st.full_name LIKE CONCAT('%',?,'%')
 		       OR st.student_no LIKE CONCAT('%',?,'%')
 		       OR ses.name LIKE CONCAT('%',?,'%')))
@@ -67,7 +62,7 @@ func (s *Store) searchResults(ctx context.Context, q, sessionID, courseID, statu
 		var m models.ResultRow
 		var final, pass sql.NullFloat64
 		if err := rows.Scan(&m.ScriptID, &m.Code, &m.StudentID, &m.StudentNo, &m.StudentName, &m.Session,
-			&m.CourseCode, &m.CourseTitle, &m.Status, &final, &pass, &m.Challenge,
+			&m.CourseCode, &m.CourseTitle, &m.Status, &final, &pass,
 			&m.RegisteredAt, &m.ResolvedAt); err != nil {
 			return nil, err
 		}
@@ -153,92 +148,14 @@ func (s *Store) MarksForScript(ctx context.Context, scriptID string) ([]models.M
 	return out, rows.Err()
 }
 
-// ---------- challenges ----------
-
-func (s *Store) CreateChallenge(ctx context.Context, scriptID, studentID, reason string) (*models.Challenge, error) {
-	// One challenge per script: once decided, a dismissed challenge cannot be
-	// re-raised to try again.
-	// The script row is locked so parallel requests cannot both pass the check.
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	var locked string
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM scripts WHERE id = ? FOR UPDATE`, scriptID).Scan(&locked); err != nil {
-		return nil, mapErr(err)
-	}
-	var existing int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE script_id = ?`,
-		scriptID).Scan(&existing); err != nil {
-		return nil, err
-	}
-	if existing > 0 {
-		return nil, fmt.Errorf("%w: this script has already been challenged", ErrConflict)
-	}
-	id := newID()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO grade_challenges (id, script_id, student_id, reason) VALUES (?,?,?,?)`,
-		id, scriptID, studentID, reason); err != nil {
-		return nil, mapErr(err)
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	var m models.Challenge
-	err = s.DB.QueryRowContext(ctx, `
-		SELECT id, script_id, reason, status, created_at FROM grade_challenges WHERE id = ?`, id).
-		Scan(&m.ID, &m.ScriptID, &m.Reason, &m.Status, &m.CreatedAt)
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	return &m, nil
-}
-
-func (s *Store) ListChallenges(ctx context.Context, status string) ([]models.Challenge, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT gc.id, gc.script_id, sc.script_code, st.student_no, st.full_name, c.code,
-		       gc.reason, gc.status, gc.decision_note, gc.created_at, gc.decided_at
-		FROM grade_challenges gc
-		JOIN scripts sc ON sc.id = gc.script_id
-		JOIN students st ON st.id = gc.student_id
-		JOIN courses c ON c.id = sc.course_id
-		WHERE (? = '' OR gc.status = ?)
-		ORDER BY CASE gc.status WHEN 'OPEN' THEN 0 ELSE 1 END, gc.created_at DESC LIMIT 300`,
-		status, status)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []models.Challenge{}
-	for rows.Next() {
-		var m models.Challenge
-		if err := rows.Scan(&m.ID, &m.ScriptID, &m.Code, &m.StudentNo, &m.StudentName, &m.CourseCode,
-			&m.Reason, &m.Status, &m.DecisionNote, &m.CreatedAt, &m.DecidedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) DecideChallenge(ctx context.Context, id, status, note, actorID string) error {
-	res, err := s.DB.ExecContext(ctx, `
-		UPDATE grade_challenges SET status = ?, decision_note = ?, decided_by = ?, decided_at = NOW(6)
-		WHERE id = ? AND status = 'OPEN'`, status, note, nullIfEmpty(actorID), id)
-	if err != nil {
-		return mapErr(err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("%w: challenge missing or already decided", ErrState)
-	}
-	return nil
-}
-
 // ---------- stats ----------
 
 func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
-	st := &models.Stats{Scripts: map[string]int{}, Users: map[string]int{}}
+	st := &models.Stats{
+		Scripts: map[string]int{}, Users: map[string]int{},
+		Grades: map[string]int{}, Methods: map[string]int{},
+		Spread: make([]int, 10), Courses: []models.CourseStat{},
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT status, COUNT(*) FROM scripts GROUP BY status`)
 	if err != nil {
 		return nil, err
@@ -269,7 +186,6 @@ func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
 	}
 	rows.Close()
 
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE status = 'OPEN'`).Scan(&st.Challenges)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM results`).Scan(&st.Resolved)
 	// A script "went to third review" if it is there now or was resolved by a
 	// third examiner.
@@ -287,5 +203,62 @@ func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
 	if avg.Valid {
 		st.Averages = avg.Float64
 	}
-	return st, nil
+
+	// Grade, pass/fail and 10-mark bands, from every published result.
+	rows, err = s.DB.QueryContext(ctx, `
+		SELECT r.final_marks, r.method, c.pass_marks
+		FROM results r JOIN scripts sc ON sc.id = r.script_id JOIN courses c ON c.id = sc.course_id`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var final float64
+		var method string
+		var pass sql.NullFloat64
+		if err := rows.Scan(&final, &method, &pass); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		st.Grades[grading.GradeLetter(final)]++
+		st.Methods[method]++
+		if pass.Valid && final < pass.Float64 {
+			st.Failed++
+		} else {
+			st.Passed++
+		}
+		band := int(final / 10)
+		if band < 0 {
+			band = 0
+		}
+		if band > 9 {
+			band = 9
+		}
+		st.Spread[band]++
+	}
+	rows.Close()
+
+	// Per course: scripts registered, resolved and the mean final mark.
+	rows, err = s.DB.QueryContext(ctx, `
+		SELECT c.code, c.title, COUNT(*), COUNT(r.script_id), AVG(r.final_marks)
+		FROM scripts sc JOIN courses c ON c.id = sc.course_id
+		LEFT JOIN results r ON r.script_id = sc.id
+		GROUP BY c.id, c.code, c.title ORDER BY c.code`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var cs models.CourseStat
+		var a sql.NullFloat64
+		if err := rows.Scan(&cs.Code, &cs.Title, &cs.Scripts, &cs.Resolved, &a); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if a.Valid {
+			v := grading.Round2(a.Float64)
+			cs.Average = &v
+		}
+		st.Courses = append(st.Courses, cs)
+	}
+	rows.Close()
+	return st, rows.Err()
 }

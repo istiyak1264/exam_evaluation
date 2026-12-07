@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -132,9 +133,8 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		     + (SELECT COUNT(*) FROM script_assignments WHERE evaluator_id = ?)
 		     + (SELECT COUNT(*) FROM scripts WHERE registered_by = ?)
 		     + (SELECT COUNT(*) FROM results WHERE resolved_by = ?)
-		     + (SELECT COUNT(*) FROM grade_challenges WHERE decided_by = ?)
 		     + (SELECT COUNT(*) FROM courses WHERE instructor_id = ?)`,
-		id, id, id, id, id, id).Scan(&refs); err != nil {
+		id, id, id, id, id).Scan(&refs); err != nil {
 		return mapErr(err)
 	}
 	if refs > 0 {
@@ -292,21 +292,31 @@ func (s *Store) Audit(ctx context.Context, actorID, actorRole, action, entity, e
 	_, _ = s.DB.ExecContext(ctx, `INSERT INTO audit_log (`+cols+`) VALUES (`+vals+`)`, args...)
 }
 
-// AuditRetentionYears is how long audit entries are kept. The trail is the
-// evidence for every mark, appointment and override, so it is never emptied:
-// only entries past this age can be purged.
-const AuditRetentionYears = 5
-
-// PurgeAudit removes entries older than the retention period and reports how
-// many rows went.
-func (s *Store) PurgeAudit(ctx context.Context) (int64, error) {
-	res, err := s.DB.ExecContext(ctx,
-		`DELETE FROM audit_log WHERE created_at < NOW(6) - INTERVAL ? YEAR`, AuditRetentionYears)
+// PurgeAudit deletes every audit entry and reports how many went. The
+// database refuses deletes from audit_log unless @audit_maintenance is set on
+// the connection, so this is the only path that can clear it: it sets the
+// switch on one pooled connection and always clears it again before that
+// connection goes back to the pool.
+func (s *Store) PurgeAudit(ctx context.Context) (n int64, err error) {
+	conn, err := s.DB.Conn(ctx)
 	if err != nil {
 		return 0, err
 	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	defer func() {
+		if _, rerr := conn.ExecContext(context.Background(), `SET @audit_maintenance = NULL`); rerr != nil {
+			// Never hand back a connection that could still delete entries.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+		conn.Close()
+	}()
+	if _, err = conn.ExecContext(ctx, `SET @audit_maintenance = 1`); err != nil {
+		return 0, err
+	}
+	res, err := conn.ExecContext(ctx, `DELETE FROM audit_log`)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return res.RowsAffected()
 }
 
 func (s *Store) ListAudit(ctx context.Context, entity, entityID string, limit int) ([]models.AuditEntry, error) {

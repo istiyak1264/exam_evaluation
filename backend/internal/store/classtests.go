@@ -180,6 +180,18 @@ func (s *Store) MaxMarkedScore(ctx context.Context, testID string) (float64, err
 	return v.Float64, err
 }
 
+// UnreviewedAI counts the answers of a test that must not be published as
+// they stand: AI marks the AI itself flagged for a teacher's check (which
+// includes answers that tried to talk the AI into a mark) with no teacher
+// mark, and answers the AI is still marking.
+func (s *Store) UnreviewedAI(ctx context.Context, testID string) (flagged, pending int, err error) {
+	err = s.DB.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(ai_flagged = 1 AND ai_status = 'DONE' AND teacher_score IS NULL), 0),
+		       COALESCE(SUM(ai_status = 'PENDING' AND teacher_score IS NULL), 0)
+		FROM class_test_submissions WHERE test_id = ?`, testID).Scan(&flagged, &pending)
+	return flagged, pending, err
+}
+
 func (s *Store) SetClassTestQuestionFile(ctx context.Context, id string, key, typ *string, size *int64) error {
 	_, err := s.DB.ExecContext(ctx, `
 		UPDATE class_tests SET question_file_key = ?, question_file_type = ?, question_file_bytes = ? WHERE id = ?`,

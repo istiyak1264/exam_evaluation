@@ -203,41 +203,6 @@ func TestAnswerResubmissionThrottled(t *testing.T) {
 	}
 }
 
-// A student may raise one challenge per script, even with parallel requests.
-func TestChallengeRace(t *testing.T) {
-	h := newHarness(t)
-	_, adminTok := h.user(auth.RoleAdmin)
-	e1, e1Tok := h.user(auth.RoleEvaluator)
-	e2, e2Tok := h.user(auth.RoleEvaluator)
-	stuUser, stuTok := h.user(auth.RoleStudent)
-	studentID, courseID := h.fixtures(adminTok)
-	h.do("POST", "/api/students/"+studentID+"/link-user", adminTok, map[string]any{"user_id": stuUser})
-	_, b := h.uploadScript(adminTok, courseID, studentID, "")
-	sid := b["script"].(map[string]any)["id"].(string)
-	h.do("POST", "/api/scripts/"+sid+"/assign", adminTok, map[string]any{"first_evaluator_id": e1, "second_evaluator_id": e2})
-	h.do("POST", "/api/scripts/"+sid+"/marks", e1Tok, map[string]any{"score": 60})
-	if st, b := h.do("POST", "/api/scripts/"+sid+"/marks", e2Tok, map[string]any{"score": 62}); st != 201 {
-		t.Fatalf("mark: %d %v", st, b)
-	}
-	done := make(chan int, 8)
-	for i := 0; i < 8; i++ {
-		go func() {
-			st, _ := h.do("POST", "/api/challenges", stuTok, map[string]any{"script_id": sid, "reason": "please recheck question 3"})
-			done <- st
-		}()
-	}
-	for i := 0; i < 8; i++ {
-		<-done
-	}
-	var n int
-	if err := h.db.QueryRow(`SELECT COUNT(*) FROM grade_challenges WHERE script_id = ?`, sid).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Fatalf("%d challenges recorded for one script", n)
-	}
-}
-
 // An examiner's search is scoped in SQL: the row limit must not be spent on
 // other examiners' scripts, and a name search must still reveal nothing.
 func TestExaminerSearchScope(t *testing.T) {

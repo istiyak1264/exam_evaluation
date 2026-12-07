@@ -2,21 +2,33 @@ import { useState } from 'react'
 import { api, whenBST } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
 import { toast } from '../components/toast'
-import { ask } from '../i18n'
+import PasswordField from '../components/PasswordField'
 
 export default function Audit() {
   const { data, error, loading, reload } = useFetch(() => api.audit(), [])
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [password, setPassword] = useState('')
+  const [err, setErr] = useState('')
 
-  async function clearLogs() {
-    if (!ask('Remove audit entries older than five years? Newer entries are always kept. This cannot be undone.')) return
+  function close() {
+    setConfirming(false)
+    setPassword('')
+    setErr('')
+  }
+
+  async function purge(e) {
+    e.preventDefault()
     setBusy(true)
+    setErr('')
     try {
-      const res = await api.clearAudit()
-      toast.ok(res.cleared ? `${res.cleared} entr${res.cleared === 1 ? 'y' : 'ies'} older than five years removed.` : 'No entries are older than five years.')
+      const res = await api.clearAudit(password)
+      toast.ok(`${res.cleared} entr${res.cleared === 1 ? 'y' : 'ies'} cleared.`)
+      close()
       reload()
-    } catch (e) {
-      toast.fail(e.message)
+    } catch (ex) {
+      setErr(ex.message)
+      setPassword('')
     } finally {
       setBusy(false)
     }
@@ -27,12 +39,25 @@ export default function Audit() {
       <div className="page-head">
         <div>
           <h1>Audit trail</h1>
-          <p>Append-only record of registrations, appointments, marks and overrides. Newest first. Times are Bangladesh Standard Time (UTC+6).</p>
+          <p>Record of sign-ins, registrations, appointments, marks and overrides. Entries cannot be edited; a purge clears them all and is itself recorded. Newest first. Times are Bangladesh Standard Time (UTC+6).</p>
         </div>
-        <button className="btn danger" onClick={() => void clearLogs()} disabled={busy || !data?.entries.length}>
-          {busy ? 'Clearing…' : 'Purge entries older than 5 years'}
-        </button>
+        {!confirming && (
+          <button className="btn danger" onClick={() => setConfirming(true)} disabled={!data?.entries.length}>Purge</button>
+        )}
       </div>
+
+      {confirming && (
+        <form className="card stack" onSubmit={(e) => void purge(e)} style={{ maxWidth: 480 }}>
+          <h2 style={{ margin: 0 }}>Purge the audit trail</h2>
+          <p style={{ margin: 0 }}>Every audit entry will be deleted. The purge itself is recorded. This cannot be undone. Enter your password to confirm.</p>
+          {err && <Note kind="danger">{err}</Note>}
+          <PasswordField id="purge-password" label="Your password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn danger" disabled={busy || !password}>{busy ? 'Clearing…' : 'Purge all entries'}</button>
+            <button type="button" className="btn" onClick={close} disabled={busy}>Cancel</button>
+          </div>
+        </form>
+      )}
 
       {error && <Note kind="danger">{error}</Note>}
       {loading && <Loading />}

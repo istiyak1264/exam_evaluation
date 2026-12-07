@@ -50,6 +50,10 @@ func run() error {
 	if err := db.Migrate(ctx, pool); err != nil {
 		return err
 	}
+	if err := db.EnsureAuditGuard(ctx, pool); err != nil {
+		// The API offers no way to delete or edit trail entries either way.
+		logger.Warn("audit trail not locked in the database; it stays append-only through the API", "err", err)
+	}
 
 	files, err := storage.New(cfg.StorageDriver, cfg.StorageDir, cfg.S3Bucket, cfg.S3Region, cfg.S3Endpoint)
 	if err != nil {

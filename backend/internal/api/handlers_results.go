@@ -34,7 +34,6 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if examiner {
 		for i := range rows {
 			rows[i].StudentID, rows[i].StudentNo, rows[i].StudentName = "", "", ""
-			rows[i].Challenge = nil
 		}
 	}
 	s.audit(r, "RESULT_SEARCH", "result", "", map[string]any{"q": q.Get("q")})
@@ -52,11 +51,12 @@ func (s *Server) handleMyResults(w http.ResponseWriter, r *http.Request) {
 		mapStoreErr(w, err)
 		return
 	}
-	// Marks stay hidden until the board upholds a challenge on that script.
+	// Marks are released to the student once the script is resolved.
 	for i := range rows {
-		upheld := rows[i].Challenge != nil && *rows[i].Challenge == "UPHELD"
-		rows[i].Revealed = upheld
-		if !upheld {
+		studentResult(&rows[i])
+		resolved := rows[i].Status == "RESOLVED" && rows[i].FinalMarks != nil
+		rows[i].Revealed = resolved
+		if !resolved {
 			rows[i].FinalMarks, rows[i].Grade, rows[i].Passed = nil, nil, nil
 			continue
 		}
@@ -67,7 +67,7 @@ func (s *Server) handleMyResults(w http.ResponseWriter, r *http.Request) {
 		}
 		rows[i].Marks = marks
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": rows, "student": st})
+	writeJSON(w, http.StatusOK, map[string]any{"results": rows, "student": studentSelfView(st)})
 }
 
 func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {

@@ -53,7 +53,19 @@ func newHarness(t *testing.T) *harness {
 	if _, err := pool.ExecContext(ctx, `SET FOREIGN_KEY_CHECKS = 0`); err != nil {
 		t.Fatalf("fk off: %v", err)
 	}
-	for _, tbl := range []string{"class_test_submissions", "class_tests", "refresh_tokens", "audit_log", "grade_challenges", "results", "marks",
+	// The audit trail refuses deletes; the throwaway test database is reset
+	// through the maintenance switch, on one connection that then turns it off.
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`SET @audit_maintenance = 1`, `DELETE FROM audit_log`, `SET @audit_maintenance = NULL`} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("reset audit_log: %v", err)
+		}
+	}
+	conn.Close()
+	for _, tbl := range []string{"class_test_submissions", "class_tests", "refresh_tokens", "results", "marks",
 		"script_assignments", "scripts", "courses", "students", "academic_sessions", "users"} {
 		if _, err := pool.ExecContext(ctx, "DELETE FROM "+tbl); err != nil {
 			t.Fatalf("truncate %s: %v", tbl, err)
@@ -371,32 +383,15 @@ func TestFullMarkingWorkflow(t *testing.T) {
 	}
 	r2.Body.Close()
 
-	// --- student portal + challenge
+	// --- student portal
+	// A resolved script shows the student every examiner's mark and the final score.
 	st, body = h.do("GET", "/api/results/mine", stu2Tok, nil)
 	if st != 200 || len(body["results"].([]any)) != 1 {
 		t.Fatalf("portal results: %d %v", st, body)
 	}
-	// Marks stay hidden until a challenge is upheld.
-	row0 := body["results"].([]any)[0].(map[string]any)
-	if row0["revealed"] != false || row0["final_marks"] != nil || row0["marks"] != nil {
-		t.Fatalf("marks leaked before any challenge: %v", row0)
-	}
-	st, body = h.do("POST", "/api/challenges", stu2Tok, map[string]any{"script_id": s2, "reason": "The second script was marked too harshly."})
-	if st != 201 {
-		t.Fatalf("challenge: %d %v", st, body)
-	}
-	chID := body["id"].(string)
-	if st, _ := h.do("POST", "/api/challenges", stu2Tok, map[string]any{"script_id": s2, "reason": "duplicate attempt"}); st != 409 {
-		t.Fatalf("duplicate challenge: %d", st)
-	}
-	if st, _ := h.do("PATCH", "/api/challenges/"+chID, adminTok, map[string]any{"status": "UPHELD", "note": "remarked"}); st != 200 {
-		t.Fatalf("decide: %d", st)
-	}
-	// Once upheld the student can see the marks and the final score.
-	st, body = h.do("GET", "/api/results/mine", stu2Tok, nil)
 	revealed := body["results"].([]any)[0].(map[string]any)
 	if revealed["revealed"] != true || revealed["final_marks"] == nil {
-		t.Fatalf("marks not revealed after uphold: %v", revealed)
+		t.Fatalf("marks not shown for a resolved script: %v", revealed)
 	}
 	if len(revealed["marks"].([]any)) != 3 {
 		t.Fatalf("expected the three examiner marks, got %v", revealed["marks"])
@@ -617,33 +612,99 @@ func TestDeleteCourseAndStudent(t *testing.T) {
 	}
 }
 
-func TestClearAudit(t *testing.T) {
+// The admin's Purge clears the whole trail and records that it did; nobody
+// else can clear it, and the database refuses every other delete or edit.
+func TestPurgeAudit(t *testing.T) {
 	h := newHarness(t)
 	_, adminTok := h.user(auth.RoleAdmin)
-
-	// A state change leaves a trail entry, and one entry is past retention.
+	_, evTok := h.user(auth.RoleEvaluator)
+	ctx := context.Background()
 	if st, body := h.do("POST", "/api/sessions", adminTok, map[string]any{"name": "AUDIT " + h.sfx}); st != 201 {
 		t.Fatalf("session: %d %v", st, body)
 	}
-	if _, err := h.db.ExecContext(context.Background(), `
-		INSERT INTO audit_log (action, entity, meta, created_at) VALUES ('OLD', 'x', '{}', NOW(6) - INTERVAL 6 YEAR)`); err != nil {
+	if _, err := h.db.ExecContext(ctx, `INSERT INTO audit_log (action, entity, meta) VALUES ('OLD', 'x', '{}')`); err != nil {
 		t.Fatal(err)
 	}
-	st, body := h.do("DELETE", "/api/admin/audit", adminTok, nil)
-	if st != 200 {
-		t.Fatalf("purge audit: %d %v", st, body)
+
+	good := map[string]any{"password": "correct-horse-battery"}
+	if st, _ := h.do("DELETE", "/api/admin/audit", evTok, good); st != 403 {
+		t.Fatalf("examiner purged the audit trail: %d", st)
 	}
-	if body["cleared"].(float64) != 1 {
-		t.Fatalf("purge removed %v entries, want only the old one", body["cleared"])
+	if st, _ := h.do("DELETE", "/api/admin/audit", "", good); st != 401 {
+		t.Fatalf("anonymous purge: %d", st)
 	}
 
-	// Recent entries stay: the trail cannot be wiped to hide an action.
-	_, after := h.do("GET", "/api/admin/audit", adminTok, nil)
-	seen := map[string]bool{}
-	for _, e := range after["entries"].([]any) {
-		seen[e.(map[string]any)["action"].(string)] = true
+	// The admin's session alone is not enough: the password must be given again.
+	if st, _ := h.do("DELETE", "/api/admin/audit", adminTok, nil); st != 400 {
+		t.Fatalf("purge without a body: %d", st)
 	}
-	if !seen["SESSION_CREATED"] || !seen["AUDIT_PURGED"] || seen["OLD"] {
-		t.Fatalf("after purge: %v", seen)
+	if st, _ := h.do("DELETE", "/api/admin/audit", adminTok, map[string]any{"password": ""}); st != 422 {
+		t.Fatalf("purge with an empty password: %d", st)
+	}
+	if st, b := h.do("DELETE", "/api/admin/audit", adminTok, map[string]any{"password": "wrong-password-123"}); st != 403 {
+		t.Fatalf("purge with a wrong password: %d %v", st, b)
+	}
+	_, before := h.do("GET", "/api/admin/audit", adminTok, nil)
+	refused := false
+	for _, e := range before["entries"].([]any) {
+		if e.(map[string]any)["action"] == "AUDIT_PURGE_REFUSED" {
+			refused = true
+		}
+	}
+	if !refused || len(before["entries"].([]any)) < 3 {
+		t.Fatalf("wrong password cleared entries or was not recorded: %v", before["entries"])
+	}
+
+	st, body := h.do("DELETE", "/api/admin/audit", adminTok, good)
+	if st != 200 || body["cleared"].(float64) < 3 {
+		t.Fatalf("purge: %d %v", st, body)
+	}
+	// Everything is gone except the record of the purge itself.
+	_, after := h.do("GET", "/api/admin/audit", adminTok, nil)
+	entries := after["entries"].([]any)
+	if len(entries) != 1 {
+		t.Fatalf("after purge: %v", entries)
+	}
+	e := entries[0].(map[string]any)
+	if e["action"] != "AUDIT_PURGED" || e["actor_role"] != "ADMIN" || e["meta"].(map[string]any)["entries"].(float64) != body["cleared"].(float64) {
+		t.Fatalf("purge not recorded: %v", e)
+	}
+
+	// Outside the Purge button the database still refuses deletes and edits,
+	// including on connections the purge used and gave back to the pool.
+	if err := db.EnsureAuditGuard(ctx, h.db); err != nil {
+		t.Skipf("database does not allow triggers here: %v", err)
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := h.db.ExecContext(ctx, `DELETE FROM audit_log`); err == nil {
+			t.Fatal("database allowed audit entries to be deleted outside the purge")
+		}
+		if _, err := h.db.ExecContext(ctx, `UPDATE audit_log SET action = 'EDITED'`); err == nil {
+			t.Fatal("database allowed an audit entry to be edited")
+		}
+	}
+	// Removing an account still works: its entries keep their row.
+	uid, _ := h.user(auth.RoleEvaluator)
+	h.api.DB.Audit(ctx, uid, "EVALUATOR", "TEST_ACTION", "user", uid, nil)
+	if st, b := h.do("DELETE", "/api/users/"+uid, adminTok, nil); st != 200 {
+		t.Fatalf("delete account with audit entries: %d %v", st, b)
+	}
+}
+
+// Guessing the password through the Purge button is rate limited.
+func TestPurgePasswordIsRateLimited(t *testing.T) {
+	h := newHarness(t)
+	_, adminTok := h.user(auth.RoleAdmin)
+	limited := false
+	for i := 0; i < 30 && !limited; i++ {
+		st, _ := h.do("DELETE", "/api/admin/audit", adminTok, map[string]any{"password": fmt.Sprintf("guess-%d-xxxxx", i)})
+		limited = st == 429
+	}
+	if !limited {
+		t.Fatal("unlimited password guesses on purge")
+	}
+	// Once limited, even the right password waits.
+	if st, _ := h.do("DELETE", "/api/admin/audit", adminTok, map[string]any{"password": "correct-horse-battery"}); st != 429 {
+		t.Fatalf("right password during lockout: %d", st)
 	}
 }

@@ -325,37 +325,57 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	// Validate everything first so a bad field cannot leave a half-applied change.
-	if req.Role != nil && !validRole(strings.ToUpper(strings.TrimSpace(*req.Role))) {
-		writeErr(w, http.StatusUnprocessableEntity, "role must be ADMIN, EVALUATOR or STUDENT")
+	cur, err := s.DB.UserByID(r.Context(), id)
+	if err != nil {
+		mapStoreErr(w, err)
 		return
 	}
-	if req.Password != nil && len(*req.Password) < 10 {
-		writeErr(w, http.StatusUnprocessableEntity, "password must be at least 10 characters")
-		return
+
+	// Every check runs before anything is written, so a refused field cannot
+	// leave the account half-changed (disabled, but with its old role, say).
+	var role string
+	if req.Role != nil {
+		role = strings.ToUpper(strings.TrimSpace(*req.Role))
+		if !validRole(role) {
+			writeErr(w, http.StatusUnprocessableEntity, "role must be ADMIN, EVALUATOR or STUDENT")
+			return
+		}
 	}
-	if req.IsActive != nil && !*req.IsActive {
+	var hash string
+	if req.Password != nil {
+		h, err := auth.HashPassword(*req.Password)
+		if err != nil {
+			writeErr(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		hash = h
+	}
+	disabling := req.IsActive != nil && !*req.IsActive
+	demoting := req.Role != nil && cur.Role == string(auth.RoleAdmin) && role != string(auth.RoleAdmin)
+	if disabling {
 		if me := userFrom(r.Context()); me != nil && me.ID == id {
 			writeErr(w, http.StatusUnprocessableEntity, "you cannot disable the account you are signed in with")
 			return
 		}
-		target, err := s.DB.UserByID(r.Context(), id)
+	}
+	if (disabling || demoting) && cur.Role == string(auth.RoleAdmin) {
+		n, err := s.DB.CountActiveAdmins(r.Context(), id)
 		if err != nil {
 			mapStoreErr(w, err)
 			return
 		}
-		if target.Role == string(auth.RoleAdmin) {
-			n, err := s.DB.CountActiveAdmins(r.Context(), id)
-			if err != nil {
-				mapStoreErr(w, err)
-				return
-			}
-			if n == 0 {
-				writeErr(w, http.StatusUnprocessableEntity, "this is the last active administrator")
-				return
-			}
+		if n == 0 {
+			writeErr(w, http.StatusUnprocessableEntity, "this is the last active administrator — promote another first")
+			return
 		}
 	}
+	if req.Role != nil {
+		if msg := s.roleChangeBlocked(r, cur, role); msg != "" {
+			writeErr(w, http.StatusUnprocessableEntity, msg)
+			return
+		}
+	}
+
 	if req.IsActive != nil {
 		if err := s.DB.SetUserActive(r.Context(), id, *req.IsActive); err != nil {
 			mapStoreErr(w, err)
@@ -363,52 +383,14 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		}
 		s.audit(r, "USER_ACTIVE_SET", "user", id, map[string]any{"active": *req.IsActive})
 	}
-	if req.Role != nil {
-		role := strings.ToUpper(strings.TrimSpace(*req.Role))
-		if !validRole(role) {
-			writeErr(w, http.StatusUnprocessableEntity, "role must be ADMIN, EVALUATOR or STUDENT")
-			return
-		}
-		cur, err := s.DB.UserByID(r.Context(), id)
-		if err != nil {
+	if req.Role != nil && role != cur.Role {
+		if err := s.DB.SetUserRole(r.Context(), id, role); err != nil {
 			mapStoreErr(w, err)
 			return
 		}
-		if msg := s.roleChangeBlocked(r, cur, role); msg != "" {
-			writeErr(w, http.StatusUnprocessableEntity, msg)
-			return
-		}
-		if cur.Role == role {
-			// role unchanged: nothing to check
-		} else if cur.Role == string(auth.RoleAdmin) {
-			n, err := s.DB.CountActiveAdmins(r.Context(), id)
-			if err != nil {
-				mapStoreErr(w, err)
-				return
-			}
-			if n == 0 {
-				writeErr(w, http.StatusUnprocessableEntity, "this is the last administrator — promote another first")
-				return
-			}
-			if err := s.DB.SetUserRole(r.Context(), id, role); err != nil {
-				mapStoreErr(w, err)
-				return
-			}
-			s.audit(r, "USER_ROLE_SET", "user", id, map[string]any{"role": role})
-		} else {
-			if err := s.DB.SetUserRole(r.Context(), id, role); err != nil {
-				mapStoreErr(w, err)
-				return
-			}
-			s.audit(r, "USER_ROLE_SET", "user", id, map[string]any{"role": role})
-		}
+		s.audit(r, "USER_ROLE_SET", "user", id, map[string]any{"role": role})
 	}
 	if req.Password != nil {
-		hash, err := auth.HashPassword(*req.Password)
-		if err != nil {
-			writeErr(w, http.StatusUnprocessableEntity, err.Error())
-			return
-		}
 		if err := s.DB.SetPassword(r.Context(), id, hash); err != nil {
 			mapStoreErr(w, err)
 			return
@@ -431,6 +413,17 @@ func (s *Server) roleChangeBlocked(r *http.Request, cur *models.User, role strin
 	if cur.Role == string(auth.RoleStudent) {
 		if _, err := s.DB.StudentByUserID(r.Context(), cur.ID); err == nil {
 			return "this account is linked to a student record, so it cannot become an examiner or administrator"
+		}
+	}
+	if cur.Role == string(auth.RoleEvaluator) && role == string(auth.RoleAdmin) {
+		// An administrator sees every student's name; an examiner who still
+		// has scripts to mark would then be marking with the names in view.
+		pending, _, err := s.DB.AccountDuties(r.Context(), cur.ID)
+		if err != nil {
+			return "could not check the account's duties"
+		}
+		if pending > 0 {
+			return fmt.Sprintf("this examiner still has %d script(s) to mark; an administrator sees student names, so reassign them or wait until they are marked", pending)
 		}
 	}
 	if role == string(auth.RoleStudent) {

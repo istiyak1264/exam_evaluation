@@ -283,7 +283,7 @@ func (s *Server) handleTeachingCourses(w http.ResponseWriter, r *http.Request) {
 			out = append(out, c)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"courses": out, "ai_enabled": s.aiEnabled()})
+	writeJSON(w, http.StatusOK, map[string]any{"courses": teachingView(out), "ai_enabled": s.aiEnabled()})
 }
 
 func (s *Server) handleCreateClassTest(w http.ResponseWriter, r *http.Request) {
@@ -387,7 +387,7 @@ func (s *Server) handleGetClassTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"test": t, "submissions": subs, "students": students, "ai_enabled": s.aiEnabled(),
+		"test": t, "submissions": subs, "students": rosterView(students), "ai_enabled": s.aiEnabled(),
 	})
 }
 
@@ -456,6 +456,26 @@ func (s *Server) handlePatchClassTest(w http.ResponseWriter, r *http.Request) {
 			p.ClearDueAt = true
 		} else {
 			p.DueAt = due
+		}
+	}
+	if req.Published != nil && *req.Published && !t.Published {
+		// AI marks go to students only once a teacher has checked the ones the
+		// AI was unsure of; otherwise an answer that tricked the AI would be
+		// published with the mark it talked the AI into.
+		flagged, pending, err := s.DB.UnreviewedAI(r.Context(), t.ID)
+		if err != nil {
+			mapStoreErr(w, err)
+			return
+		}
+		switch {
+		case flagged > 0:
+			writeErr(w, http.StatusConflict, fmt.Sprintf(
+				"%d answer(s) were flagged by the AI for a teacher check; give them your own mark before publishing", flagged))
+			return
+		case pending > 0:
+			writeErr(w, http.StatusConflict, fmt.Sprintf(
+				"the AI is still marking %d answer(s); publish once it has finished", pending))
+			return
 		}
 	}
 	if req.Status != nil {
@@ -807,7 +827,7 @@ func (s *Server) queueAI(subID string) {
 		res, err := s.gradeSubmission(ctx, subID)
 		if err != nil {
 			s.log().Warn("ai marking failed", "submission", subID, "err", err)
-			_ = s.DB.SaveAIFailure(context.Background(), subID, seen, err.Error())
+			_ = s.DB.SaveAIFailure(context.Background(), subID, seen, aiPublicError(err))
 			return
 		}
 		if err := s.DB.SaveAIResult(context.Background(), subID, seen, res.Score, aiFeedback(res), res.NeedsReview, res.Model); err != nil {
@@ -821,6 +841,20 @@ func (s *Server) queueAI(subID string) {
 
 // WaitForAI blocks until queued AI work finishes (used by tests and shutdown).
 func (s *Server) WaitForAI() { s.aiWG.Wait() }
+
+// aiPublicError is what the teacher is told when AI marking fails. The full
+// error (the provider's reply, its addresses and request ids) goes to the
+// server log only; the page gets a plain reason.
+func aiPublicError(err error) string {
+	switch msg := err.Error(); msg {
+	case "a stored file is missing", "could not read a stored file":
+		return "The AI could not mark this answer: " + msg + ". Ask the student to submit again, or mark it yourself."
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "The AI took too long to mark this answer. Try again, or mark it yourself."
+	}
+	return "The AI service could not mark this answer. Try again later, or mark it yourself."
+}
 
 func aiFeedback(r *ai.Result) string {
 	if r.NeedsReview && r.ReviewReason != "" {
@@ -880,6 +914,7 @@ func deref(p *string) string {
 
 func redactTestForStudent(t *models.ClassTest) {
 	t.ModelAnswer = nil
+	t.CourseID, t.SessionID = "", ""
 	t.Submissions, t.Evaluated = 0, 0
 }
 
@@ -887,10 +922,16 @@ func redactTestForStudent(t *models.ClassTest) {
 // always hides AI internals. Once published the student sees the final mark and
 // the feedback that goes with it.
 func redactSubmissionForStudent(sub *models.ClassSubmission, published bool) {
+	// An AI mark the AI flagged for a teacher's check is never shown on its
+	// own, even after publishing (an answer marked after results went out).
+	unchecked := sub.FinalSource == "AI" && sub.AIFlagged
 	sub.AIError, sub.AIModel, sub.AIFlagged, sub.AIEvaluatedAt = nil, nil, false, nil
 	sub.TeacherName = nil
-	if !published {
-		sub.AIStatus = ""
+	// Their own answer needs no internal ids, and how it is being marked is
+	// the teacher's business.
+	sub.TestID, sub.StudentID, sub.StudentNo, sub.StudentName = "", "", "", ""
+	sub.AIStatus = ""
+	if !published || unchecked {
 		sub.AIScore, sub.AIFeedback = nil, nil
 		sub.TeacherScore, sub.TeacherFeedback, sub.TeacherAt = nil, nil, nil
 		sub.FinalScore, sub.FinalSource = nil, ""

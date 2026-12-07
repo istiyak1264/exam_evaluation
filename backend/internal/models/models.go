@@ -109,9 +109,9 @@ type Script struct {
 type ResultRow struct {
 	ScriptID     string     `json:"script_id"`
 	Code         string     `json:"script_code"`
-	StudentID    string     `json:"student_id"`
-	StudentNo    string     `json:"student_no"`
-	StudentName  string     `json:"student_name"`
+	StudentID    string     `json:"student_id,omitempty"`
+	StudentNo    string     `json:"student_no,omitempty"`
+	StudentName  string     `json:"student_name,omitempty"`
 	Session      string     `json:"session"`
 	CourseCode   string     `json:"course_code"`
 	CourseTitle  string     `json:"course_title"`
@@ -120,24 +120,9 @@ type ResultRow struct {
 	Grade        *string    `json:"grade,omitempty"`
 	Passed       *bool      `json:"passed,omitempty"`
 	Marks        []Mark     `json:"marks,omitempty"`
-	Challenge    *string    `json:"challenge_status,omitempty"`
-	Revealed     bool       `json:"revealed"`
+	Revealed     bool       `json:"revealed,omitempty"`
 	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
 	RegisteredAt time.Time  `json:"registered_at"`
-}
-
-type Challenge struct {
-	ID           string     `json:"id"`
-	ScriptID     string     `json:"script_id"`
-	Code         string     `json:"script_code"`
-	StudentNo    string     `json:"student_no,omitempty"`
-	StudentName  string     `json:"student_name,omitempty"`
-	CourseCode   string     `json:"course_code,omitempty"`
-	Reason       string     `json:"reason"`
-	Status       string     `json:"status"`
-	DecisionNote *string    `json:"decision_note,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	DecidedAt    *time.Time `json:"decided_at"`
 }
 
 type AuditEntry struct {
@@ -152,21 +137,36 @@ type AuditEntry struct {
 }
 
 type Stats struct {
-	Scripts    map[string]int `json:"scripts_by_status"`
-	Users      map[string]int `json:"users_by_role"`
-	Challenges int            `json:"open_challenges"`
-	Resolved   int            `json:"results_resolved"`
-	ThirdRate  float64        `json:"third_review_rate"`
-	Averages   float64        `json:"average_final_marks"`
+	Scripts   map[string]int `json:"scripts_by_status"`
+	Users     map[string]int `json:"users_by_role"`
+	Resolved  int            `json:"results_resolved"`
+	ThirdRate float64        `json:"third_review_rate"`
+	Averages  float64        `json:"average_final_marks"`
+	// Chart data for the dashboard.
+	Grades  map[string]int `json:"grades"`             // grade letter -> results
+	Methods map[string]int `json:"methods"`            // how each result was reached
+	Passed  int            `json:"passed"`             // results at or above the pass mark
+	Failed  int            `json:"failed"`             // results below it
+	Spread  []int          `json:"score_distribution"` // results per 10-mark band, 0-9 … 90-100
+	Courses []CourseStat   `json:"courses"`
+}
+
+// CourseStat is one course's progress on the dashboard.
+type CourseStat struct {
+	Code     string   `json:"code"`
+	Title    string   `json:"title"`
+	Scripts  int      `json:"scripts"`
+	Resolved int      `json:"resolved"`
+	Average  *float64 `json:"average_final_marks"`
 }
 
 // ClassTest is a short test a course teacher sets and marks.
 type ClassTest struct {
 	ID               string     `json:"id"`
-	CourseID         string     `json:"course_id"`
+	CourseID         string     `json:"course_id,omitempty"`
 	CourseCode       string     `json:"course_code"`
 	CourseTitle      string     `json:"course_title"`
-	SessionID        string     `json:"session_id"`
+	SessionID        string     `json:"session_id,omitempty"`
 	Session          string     `json:"session"`
 	Title            string     `json:"title"`
 	Instructions     *string    `json:"instructions,omitempty"`
@@ -191,18 +191,18 @@ type ClassTest struct {
 // ClassSubmission is one student's answer and its marks.
 type ClassSubmission struct {
 	ID              string     `json:"id"`
-	TestID          string     `json:"test_id"`
-	StudentID       string     `json:"student_id"`
+	TestID          string     `json:"test_id,omitempty"`
+	StudentID       string     `json:"student_id,omitempty"`
 	StudentNo       string     `json:"student_no,omitempty"`
 	StudentName     string     `json:"student_name,omitempty"`
 	AnswerText      *string    `json:"answer_text,omitempty"`
 	HasAnswerFile   bool       `json:"has_answer_file"`
 	AnswerFileType  *string    `json:"answer_file_type,omitempty"`
 	SubmittedAt     time.Time  `json:"submitted_at"`
-	AIStatus        string     `json:"ai_status"`
+	AIStatus        string     `json:"ai_status,omitempty"`
 	AIScore         *float64   `json:"ai_score,omitempty"`
 	AIFeedback      *string    `json:"ai_feedback,omitempty"`
-	AIFlagged       bool       `json:"ai_flagged"`
+	AIFlagged       bool       `json:"ai_flagged,omitempty"`
 	AIError         *string    `json:"ai_error,omitempty"`
 	AIModel         *string    `json:"ai_model,omitempty"`
 	AIEvaluatedAt   *time.Time `json:"ai_evaluated_at,omitempty"`

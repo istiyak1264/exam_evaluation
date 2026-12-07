@@ -49,6 +49,11 @@ func TestBlindingAndAccountFixes(t *testing.T) {
 	if n := len(got["marks"].([]any)); n != 0 {
 		t.Fatalf("second examiner saw %d mark(s) before marking", n)
 	}
+	// The student sees no marks while marking is in progress.
+	_, mine := h.do("GET", "/api/results/mine", stuTok, nil)
+	if r := mine["results"].([]any)[0].(map[string]any); r["revealed"] == true || r["final_marks"] != nil || r["marks"] != nil {
+		t.Fatalf("marks shown before the script was resolved: %v", r)
+	}
 	h.do("POST", "/api/scripts/"+s1+"/marks", ev2Tok, map[string]any{"score": 72})
 	_, got = h.do("GET", "/api/scripts/"+s1, ev2Tok, nil)
 	for _, m := range got["marks"].([]any) {
@@ -64,7 +69,7 @@ func TestBlindingAndAccountFixes(t *testing.T) {
 	}
 	_, res = h.do("GET", "/api/results?q=BLIND-"+h.sfx, ev1Tok, nil)
 	rows := res["results"].([]any)
-	if len(rows) != 1 || rows[0].(map[string]any)["student_name"] != "" {
+	if len(rows) != 1 || rows[0].(map[string]any)["student_name"] != nil || rows[0].(map[string]any)["student_no"] != nil {
 		t.Fatalf("examiner code search: %v", rows)
 	}
 
@@ -87,11 +92,17 @@ func TestBlindingAndAccountFixes(t *testing.T) {
 		t.Fatalf("override audited %d times", overrides)
 	}
 
-	// One challenge per script, even after it is decided.
-	_, ch := h.do("POST", "/api/challenges", stuTok, map[string]any{"script_id": s1, "reason": "please recheck my script"})
-	h.do("PATCH", "/api/challenges/"+ch["id"].(string), adminTok, map[string]any{"status": "DISMISSED"})
-	if st, _ := h.do("POST", "/api/challenges", stuTok, map[string]any{"script_id": s1, "reason": "second attempt here"}); st != 409 {
-		t.Fatalf("second challenge accepted: %d", st)
+	// Once resolved, the student sees the final mark without asking for it.
+	_, mine = h.do("GET", "/api/results/mine", stuTok, nil)
+	if r := mine["results"].([]any)[0].(map[string]any); r["revealed"] != true || r["final_marks"].(float64) != 65 {
+		t.Fatalf("resolved marks not shown to the student: %v", r)
+	}
+
+	// The dashboard's chart data counts the result.
+	_, stats := h.do("GET", "/api/admin/stats", adminTok, nil)
+	if stats["grades"].(map[string]any)["B"].(float64) != 1 || stats["methods"].(map[string]any)["ADMIN_OVERRIDE"].(float64) != 1 ||
+		stats["score_distribution"].([]any)[6].(float64) != 1 || len(stats["courses"].([]any)) != 1 {
+		t.Fatalf("stats: %v", stats)
 	}
 
 	// An administrator cannot lock themselves out.

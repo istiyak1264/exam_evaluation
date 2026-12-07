@@ -144,9 +144,6 @@ export const api = {
   results: (params) => request('GET', `/api/results?${query(params)}`),
   myResults: () => request('GET', '/api/results/mine'),
 
-  challenges: (status = '') => request('GET', `/api/challenges?${query({ status })}`),
-  createChallenge: (script_id, reason) => request('POST', '/api/challenges', { script_id, reason }),
-  decideChallenge: (id, status, note) => request('PATCH', `/api/challenges/${id}`, { status, note }),
 
   setCourseTeacher: (id, instructor_id) => request('PATCH', `/api/courses/${id}`, { instructor_id }),
 
@@ -167,8 +164,8 @@ export const api = {
   answerFileToken: (id) => request('POST', `/api/class-submissions/${id}/file-token`),
 
   stats: () => request('GET', '/api/admin/stats'),
+  clearAudit: (password) => request('DELETE', '/api/admin/audit', { password }),
   audit: (entity = '', entity_id = '') => request('GET', `/api/admin/audit?${query({ entity, entity_id })}`),
-  clearAudit: () => request('DELETE', '/api/admin/audit'),
 }
 
 // download fetches a file with the access token (a plain <a href> cannot send

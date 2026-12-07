@@ -27,13 +27,13 @@ review. A single submission leaves the script pending; four marks are rejected.
 
 | Role | Can do |
 |---|---|
-| `ADMIN` | everything: register scripts + PDFs, record the code↔student link, appoint examiners, users, audit, board override, adjudicate challenges |
+| `ADMIN` | everything: register scripts + PDFs, record the code↔student link, appoint examiners, users, audit, board override, dashboard charts |
 | `EVALUATOR` | only the scripts assigned to them, blinded; one mark per slot, no editing after submit; class tests for courses they teach |
-| `STUDENT` | own scripts and PDFs; marks stay withheld until a challenge is upheld |
+| `STUDENT` | own scripts and PDFs; marks once the script is resolved |
 
-**Students do not see marks by default.** A student can open any of their scripts and
-raise one challenge; if an admin upholds it, the per-examiner marks, the final mark and
-the grade are released on the portal. A dismissed challenge keeps them withheld.
+**Students see marks once a script is resolved.** While marking is in progress the
+portal shows only the script's stage; after resolution it shows the per-examiner marks,
+the final mark and the grade.
 
 Blinding is enforced in the API, not the UI: the evaluator projection has no
 `student_name`/`student_no`, and PDF access is checked against the assignment table.
@@ -81,8 +81,7 @@ POST /api/class-submissions/:id/grade | //ai-evaluate | //file-token     GET /ap
 academic_sessions ─┬─ students ─┐
                    └─ courses ──┴─< scripts >── script_assignments
                                         │  └──< marks (FIRST/SECOND/THIRD)
-                                        ├── results (final_marks, method, gap)
-                                        └──< grade_challenges
+                                        └── results (final_marks, method, gap)
 users ──< refresh_tokens      audit_log (append-only)
 ```
 
@@ -133,7 +132,7 @@ make test        # both
 
 The API suite covers authn/refresh rotation, role boundaries, the blind projection, the
 average path, the exactly-13 escalation, median resolution, duplicate-mark conflicts,
-PDF token scoping, the student portal, challenges, overrides and the audit trail.
+PDF token scoping, the student portal, overrides and the audit trail.
 
 ## API
 
@@ -146,7 +145,6 @@ GET    /api/scripts            POST /api/scripts (multipart: file, course_id, st
 GET    /api/scripts/:id        POST /api/scripts/:id/assign | //assign-third | //override
 POST   /api/scripts/:id/marks  POST /api/scripts/:id/pdf-token   GET /api/scripts/:id/pdf?t=
 GET    /api/queue              GET  /api/results | //results/mine | //export/results.csv
-GET    /api/challenges         POST /api/challenges             PATCH /api/challenges/:id
 GET    /api/admin/stats | //audit
 ```
 

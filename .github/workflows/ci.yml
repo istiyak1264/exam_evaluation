@@ -33,6 +33,8 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: gofmt -l . | tee /tmp/fmt && test ! -s /tmp/fmt
       - run: go vet ./...
+      # Lets the app account install the audit trail's append-only triggers.
+      - run: mysql -h127.0.0.1 -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators = 1"
       - run: go test -race ./...
         env:
           TEST_DATABASE_URL: exam:examtest@tcp(127.0.0.1:3306)/exam_eval_test?parseTime=true&multiStatements=true

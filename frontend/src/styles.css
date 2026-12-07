@@ -623,27 +623,6 @@ img, iframe, video { max-width: 100%; }
   .footer-grid { grid-template-columns: 1fr; gap: 1.2rem; }
 }
 
-/* ---------- directory: teacher profile cards ---------- */
-.teacher-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .4rem; }
-.teacher {
-  display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem;
-  border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: var(--radius); background: #fcfbf8;
-}
-.teacher h3 { margin: 0; font-size: 1.05rem; }
-.teacher-title { font-weight: 600; color: var(--green); font-size: .9rem; }
-.teacher-role { font-size: .82rem; color: var(--ink-soft); }
-.teacher-mail { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; }
-.teacher-label { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: .3rem; }
-.teacher-edu { margin: 0; padding-left: 1.1rem; font-size: .86rem; display: grid; gap: .2rem; }
-.tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
-.tags li { font-size: .76rem; padding: .15rem .5rem; border: 1px solid #cfe3d8; background: var(--green-soft); color: var(--green-dark); border-radius: 999px; }
-.teacher-link { margin-top: auto; font-size: .84rem; }
-
-@media (max-width: 760px) {
-  .teacher-grid { grid-template-columns: 1fr; }
-  .teacher { padding: .9rem; }
-}
-
 /* =====================================================================
    Form controls: one size and shape everywhere. 16px text stops iPhones
    zooming in on focus.
@@ -728,7 +707,20 @@ summary { cursor: pointer; }
   .kpi .n { font-size: 1.6rem; }
 }
 
-/* segmented filter (My marking, Challenges): the chosen view is unmistakable */
+/* summary tiles drawn as doughnuts */
+.kpi-ring { display: flex; flex-direction: column; align-items: stretch; padding: .6rem .8rem .8rem; }
+.kpi-ring .l { display: block; text-align: center; margin-top: .2rem; }
+
+/* dashboard charts (ECharts, laid out like CTFd's statistics page) */
+.chart-grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chart-card { padding: 1rem 1rem .6rem; min-width: 0; }
+.chart-card.wide { grid-column: 1 / -1; }
+.chart { width: 100%; }
+@media (max-width: 860px) {
+  .chart-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* segmented filter (My marking): the chosen view is unmistakable */
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; overflow: hidden; box-shadow: var(--shadow-1); }
 .segmented button {
   min-height: 38px; padding: .4rem .9rem; border: 0; border-left: 1px solid var(--line); background: transparent;

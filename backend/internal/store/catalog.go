@@ -357,7 +357,7 @@ func (s *Store) ClaimStudent(ctx context.Context, studentID, userID string) (boo
 //
 // Deleting one of these cascades in the database to its scripts and class
 // tests. That is allowed for records entered by mistake, but never once
-// marking has started: marks, results and challenges are examination records.
+// marking has started: marks and results are examination records.
 // The stored files of everything removed are returned so the caller can
 // delete them too.
 
