@@ -105,10 +105,6 @@ function Layout({ children }) {
       <footer className="footer">
         <div className="wrap footer-grid">
           <div>
-            <h2>{DEPARTMENT.short} Examination Committee</h2>
-            <p>{DEPARTMENT.name}, {DEPARTMENT.faculty}. Administered under the ordinance for anonymised double-blind marking. A third examination is mandatory wherever the first two marks differ by 13 or more.</p>
-          </div>
-          <div>
             <h2>Contact</h2>
             <p>
               {DEPARTMENT.short} office: <a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a> · <span className="nowrap">{DEPARTMENT.phone}</span><br />
@@ -127,7 +123,6 @@ function Layout({ children }) {
         </div>
         <div className="wrap copyright">
           <span>© {new Date().getFullYear()} {DEPARTMENT.name}, {UNIVERSITY.name}.</span>
-          <span>Version 1.0 · Examination records are retained for five years</span>
         </div>
       </footer>
     </div>
