@@ -176,6 +176,16 @@ export const bn = {
   'Registered. Cover-sheet code': 'নিবন্ধিত হয়েছে। কভার-শিট কোড',
   '— write this on the script bundle.': '— উত্তরপত্রের বান্ডিলে এটি লিখুন।',
   'Open the script': 'উত্তরপত্র খুলুন',
+  // ---- answer script cover page ----
+  'Cover page': 'কভার পাতা',
+  'Blank cover page': 'ফাঁকা কভার পাতা',
+  'Print the cover page': 'কভার পাতা প্রিন্ট করুন',
+  'Print cover page': 'কভার পাতা প্রিন্ট করুন',
+  'Answer script cover page': 'উত্তরপত্রের কভার পাতা',
+  'Blank answer script cover page': 'ফাঁকা উত্তরপত্রের কভার পাতা',
+  'Print on A4 paper, portrait. Before the script is scanned, tear off the right half along the perforation and keep it with the exam controller — examiners only ever see the coded left half.':
+    'A4 কাগজে লম্বালম্বিভাবে (পোর্ট্রেট) প্রিন্ট করুন। উত্তরপত্র স্ক্যান করার আগে ছিদ্ররেখা বরাবর ডান অংশটি ছিঁড়ে পরীক্ষা নিয়ন্ত্রকের কাছে রাখুন — পরীক্ষকেরা কেবল কোডযুক্ত বাম অংশটিই দেখেন।',
+  Back: 'ফিরে যান',
   'Academic session': 'শিক্ষাবর্ষ (সেশন)',
   'Select a course…': 'কোর্স নির্বাচন করুন…',
   'No courses in this session': 'এই সেশনে কোনো কোর্স নেই',
@@ -466,7 +476,7 @@ export const bn = {
   'Senior Technical Officer': 'সিনিয়র টেকনিক্যাল অফিসার',
   'Technical Officer': 'টেকনিক্যাল অফিসার',
   'Section Officer G-2 (Academic)': 'সেকশন অফিসার গ্রেড-২ (একাডেমিক)',
-  // ---- added after the coverage check ----
+  // ---- other wording across pages ----
   'Source:': 'সূত্র:',
   'Chairman:': 'সভাপতি:',
   'Final marks are averaged below a 13-mark gap and mediated by a third examiner at or above it.': 'নম্বরের পার্থক্য ১৩-এর কম হলে চূড়ান্ত নম্বর হয় দুইটির গড়; ১৩ বা তার বেশি হলে তৃতীয় পরীক্ষকের মাধ্যমে নির্ধারিত হয়।',

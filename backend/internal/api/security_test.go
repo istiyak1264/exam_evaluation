@@ -13,8 +13,8 @@ import (
 	"github.com/istiyak/exam-evaluation/internal/auth"
 )
 
-// Security regression tests: each one reproduces an issue found while
-// penetration-testing the API.
+// Security regression tests: authentication, throttling, injection and
+// data-access rules of the API.
 
 // A password reset or change must end every existing session: a stolen
 // refresh token must stop working once the password is changed.

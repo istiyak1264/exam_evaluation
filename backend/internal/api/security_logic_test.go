@@ -11,8 +11,9 @@ import (
 	"github.com/istiyak/exam-evaluation/internal/auth"
 )
 
-// Regression tests for the second penetration test. Each reproduces one
-// finding; the comment says what an attacker or a mistake could do before.
+// Security regression tests for access control and workflow integrity. Each
+// reproduces one issue; its comment says what an attacker or a mistake could
+// do before the fix.
 
 // A failed sign-in for an unknown email took a few milliseconds and one with
 // a wrong password took a full bcrypt check, so the response time told an

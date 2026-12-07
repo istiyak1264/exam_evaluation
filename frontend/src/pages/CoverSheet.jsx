@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
 import { Loading, Note } from '../components/ui'
 
-// The printed PUST answer-script cover page: an A4 sheet in landscape, folded
-// into two A5 halves along a perforation.
+// The printed PUST answer-script cover page: one A4 sheet, portrait, in two
+// 105 mm halves side by side, split by a perforation.
 //
 //  left  — stays on the script: the cover-sheet code, the invigilator's and
 //          examiners' signatures. This is all an examiner ever sees.
@@ -156,7 +156,7 @@ export default function CoverSheet() {
         <div>
           <h1>{id ? 'Answer script cover page' : 'Blank answer script cover page'}</h1>
           <p>
-            Print on A4, landscape. Before the script is scanned, tear off the right half
+            Print on A4 paper, portrait. Before the script is scanned, tear off the right half
             along the perforation and keep it with the exam controller — examiners only
             ever see the coded left half.
           </p>

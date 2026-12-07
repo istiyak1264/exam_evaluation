@@ -353,7 +353,7 @@ tbody tr:last-child td { border-bottom: 1px solid var(--line); }
 }
 
 /* =====================================================================
-   Refinement pass — depth, rhythm and micro-detail on the same palette.
+   Depth and detail: shadows, radii and surface refinements.
    ===================================================================== */
 
 :root {
@@ -567,7 +567,7 @@ tr.is-selected td { background: var(--green-soft); }
 .nowrap { white-space: nowrap; }
 
 /* =====================================================================
-   Responsive fixes: nothing wider than the screen, on any device.
+   Responsive layout: nothing wider than the screen, on any device.
    ===================================================================== */
 
 /* fields and grid cells may shrink below their content (long <select> options) */
@@ -645,8 +645,8 @@ img, iframe, video { max-width: 100%; }
 }
 
 /* =====================================================================
-   Form controls: one size and shape everywhere. Pages no longer style
-   their inputs inline. 16px text stops iPhones zooming in on focus.
+   Form controls: one size and shape everywhere. 16px text stops iPhones
+   zooming in on focus.
    ===================================================================== */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
 select, textarea, .picker-trigger {
@@ -681,7 +681,7 @@ td select, td input:not([type="checkbox"]):not([type="radio"]) { min-height: 34p
 .picker-trigger { min-width: 0; }
 
 /* =====================================================================
-   Polish: accent action, notifications, busy states, touch details.
+   Primary action, notifications, busy states and touch details.
    ===================================================================== */
 
 /* the one action a screen is for (submit mark, publish results, uphold) */
@@ -758,7 +758,7 @@ h1.script-code { font-size: 1.6rem; letter-spacing: .02em; margin: .1rem 0 .2rem
 td.mono:not(.wrap), td .mono { white-space: nowrap; }
 
 /* =====================================================================
-   Top bar: date, language, accessibility (as on the national portal)
+   Top bar: date, language and accessibility
    ===================================================================== */
 
 .topbar { background: var(--green-dark); color: #dfe9e4; font-size: .82rem; }
@@ -885,68 +885,69 @@ td.cell-actions { width: 1%; white-space: nowrap; }
 .row-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: nowrap; }
 
 /* ---------------------------------------------------------------------------
-   Answer script cover page (pages/CoverSheet.jsx): A4 landscape, two A5 halves
-   split by a perforation, after the printed PUST form. */
+   Answer script cover page (pages/CoverSheet.jsx): one A4 sheet, portrait,
+   two 105 mm halves side by side split by a perforation, after the printed
+   PUST form. Positions are measured from the paper original. */
 .cs-frame { overflow-x: auto; padding: .5rem 0 1rem; }
 .cs-sheet {
-  width: 297mm; height: 210mm; margin: 0 auto; box-sizing: border-box;
-  display: grid; grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr); overflow: hidden;
+  width: 210mm; height: 297mm; margin: 0 auto; box-sizing: border-box; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr);
   background: #fff; color: #111; box-shadow: 0 2px 14px rgba(0,0,0,.18);
-  font-family: "Times New Roman", Times, "Liberation Serif", serif; font-size: 10.5pt;
+  font-family: "Times New Roman", Times, "Liberation Serif", serif; font-size: 9pt;
 }
-.cs-half { padding: 8mm 12mm 7mm; display: flex; flex-direction: column; min-width: 0; }
-.cs-perforation { border-left: 1.5px dotted #777; margin: 5mm 0; }
+.cs-half { padding: 12mm 6mm 10mm 7mm; display: flex; flex-direction: column; min-width: 0; }
+.cs-perforation { border-left: 1.5px dotted #777; margin: 4mm 0; }
 .cs-head { position: relative; text-align: center; font-family: Arial, "Liberation Sans", Helvetica, sans-serif; }
-.cs-crest-row { position: relative; height: 25mm; }
+.cs-crest-row { position: relative; height: 27mm; }
 .cs-crest {
-  position: absolute; left: 6mm; top: 1mm; height: 23mm; width: auto;
+  position: absolute; left: 6mm; top: 1mm; height: 25mm; width: auto;
   filter: grayscale(1) contrast(1.6) brightness(.9);
 }
 .cs-seal {
-  position: absolute; right: 20mm; top: 0; width: 17mm; height: 17mm; border: 1.6px solid #111;
+  position: absolute; right: 12mm; top: 0; width: 15mm; height: 15mm; border: 1.4px solid #111;
   border-radius: 50%; display: grid; place-items: center; text-align: center;
-  font-size: 9.5pt; line-height: 1.1;
+  font-size: 8.5pt; line-height: 1.1;
 }
-.cs-right .cs-seal { right: 4mm; top: 4mm; }
-.cs-serial { position: absolute; right: 16mm; top: -4mm; font-size: 10pt; z-index: 1; }
-.cs-serial-no { font-family: "Courier New", monospace; font-size: 13pt; font-weight: 700; color: #b3261e; margin-left: .3em; letter-spacing: .04em; }
-.cs-uni { font-weight: 700; font-size: 11pt; letter-spacing: -.01em; margin-top: 1mm; white-space: nowrap; }
-.cs-city { font-weight: 700; font-size: 10pt; }
-.cs-title { font-weight: 700; font-size: 11.5pt; text-decoration: underline; text-underline-offset: 2px; margin-top: .6mm; }
+.cs-right .cs-seal { right: 4mm; top: 5mm; }
+.cs-serial { position: absolute; right: 9mm; top: -6mm; font-size: 8pt; z-index: 1; }
+.cs-serial-no { font-family: "Courier New", monospace; font-size: 11pt; font-weight: 700; color: #b3261e; margin-left: .3em; letter-spacing: .03em; }
+.cs-uni { font-weight: 700; font-size: 8.6pt; letter-spacing: -.02em; margin-top: 1.5mm; white-space: nowrap; }
+.cs-city { font-weight: 700; font-size: 8.5pt; }
+.cs-title { font-weight: 700; font-size: 10pt; text-decoration: underline; text-underline-offset: 2px; margin-top: .8mm; }
 .cs-dots {
-  display: inline-block; flex: 1; min-width: 0; border-bottom: 1.4px dotted #222;
-  min-height: 1.15em; line-height: 1.1; padding: 0 .3em; font-family: Arial, "Liberation Sans", sans-serif;
-  font-weight: 600; font-size: 9.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: inline-block; flex: 1; min-width: 0; border-bottom: 1.2px dotted #222;
+  min-height: 1.15em; line-height: 1.1; padding: 0 .25em; font-family: Arial, "Liberation Sans", sans-serif;
+  font-weight: 600; font-size: 8pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.cs-code { display: flex; align-items: flex-end; width: 62mm; margin: 5mm auto 0; font-family: Arial, sans-serif; font-size: 10pt; }
-.cs-code-val { font-family: "Courier New", monospace; font-weight: 700; font-size: 9.5pt; text-align: center; }
-.cs-sign { font-family: Arial, sans-serif; font-size: 10pt; text-align: center; }
-.cs-sign-line { border-top: 1.4px dashed #222; margin-bottom: 1.2mm; }
-.cs-invig { width: 50mm; margin: 9mm 0 0 2mm; font-weight: 700; font-size: 8.5pt; }
-.cs-extra { margin: 20mm 0 0 14mm; }
-.cs-extra-title { margin-bottom: 3mm; padding-left: 4mm; }
-.cs-serials { display: grid; gap: 2.6mm; padding-left: 8mm; width: 58mm; }
+.cs-code { display: flex; align-items: flex-end; width: 46mm; margin: 7mm auto 0; font-family: Arial, sans-serif; font-size: 8.5pt; }
+.cs-code-val { font-family: "Courier New", monospace; font-weight: 700; font-size: 8pt; text-align: center; }
+.cs-sign { font-family: Arial, sans-serif; font-size: 8.5pt; text-align: center; }
+.cs-sign-line { border-top: 1.2px dashed #222; margin-bottom: 1mm; }
+.cs-invig { width: 42mm; margin: 11mm 0 0 3mm; font-weight: 700; font-size: 7.5pt; }
+.cs-extra { margin: 34mm 0 0 10mm; }
+.cs-extra-title { margin-bottom: 3mm; padding-left: 6mm; }
+.cs-serials { display: grid; gap: 4mm; padding-left: 8mm; width: 54mm; }
 .cs-serial-line { display: flex; align-items: flex-end; gap: .3em; }
-.cs-serial-line:not(:first-child) { padding-left: 21mm; }
-.cs-examiners { margin-top: auto; display: grid; gap: 12mm; padding: 0 3mm; }
-.cs-consult { font-style: italic; font-size: 9.5pt; margin: 5mm 0 0; text-align: center; }
-.cs-fields { display: grid; gap: 2.2mm; font-size: 9.5pt; }
-.cs-exam { margin-top: 18mm; }
-.cs-line { display: flex; align-items: flex-end; gap: .4em; }
+.cs-serial-line:not(:first-child) { padding-left: 18mm; }
+.cs-examiners { margin-top: auto; display: grid; gap: 26mm; padding: 0 2mm; }
+.cs-consult { font-style: italic; font-size: 8pt; margin: 10mm 0 0; text-align: center; }
+.cs-fields { display: grid; gap: 3mm; font-size: 8pt; }
+.cs-exam { margin-top: 28mm; }
+.cs-line { display: flex; align-items: flex-end; gap: .35em; }
 .cs-label { width: 30mm; flex: none; }
 .cs-colon { flex: none; }
 .cs-short { flex: 1 1 0; text-align: center; }
 .cs-unit { flex: none; }
-.cs-total { display: flex; align-items: center; gap: 3mm; margin: 11mm 0 0; font-size: 9.5pt; }
-.cs-box { display: inline-block; width: 15mm; height: 6mm; border: 1.2px solid #222; }
-.cs-identity { margin-top: auto; margin-bottom: 10mm; }
+.cs-total { display: flex; align-items: center; gap: 2.5mm; margin: 16mm 0 0; font-size: 8pt; }
+.cs-box { display: inline-block; width: 13mm; height: 5.5mm; border: 1.2px solid #222; }
+.cs-identity { margin-top: auto; margin-bottom: 38mm; }
 
 @media print {
-  @page { size: A4 landscape; margin: 0; }
+  @page { size: A4 portrait; margin: 0; }
   html, body { background: #fff !important; }
   .topbar, .masthead, .navbar, .footer, .no-print, .skip-link, .toasts, .reading-guide { display: none !important; }
   .main, .main .wrap, .stack, .cs-frame { padding: 0 !important; margin: 0 !important; max-width: none !important; overflow: visible !important; }
-  .cs-sheet { box-shadow: none; margin: 0; break-inside: avoid; page-break-after: avoid; }
   .main .stack > :not(.cs-frame) { display: none !important; }
-  .cs-serial-no { color: #b3261e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cs-sheet { box-shadow: none; margin: 0; break-inside: avoid; page-break-after: avoid; }
+  .cs-serial-no { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

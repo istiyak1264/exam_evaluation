@@ -414,8 +414,7 @@ func (s *Store) OverrideResult(ctx context.Context, scriptID string, score float
 	if _, err := tx.ExecContext(ctx, `UPDATE scripts SET status = 'RESOLVED', resolved_at = NOW(6) WHERE id = ?`, scriptID); err != nil {
 		return err
 	}
-	// The handler writes the audit entry (with actor role and note); writing
-	// one here as well recorded every override twice.
+	// The audit entry (with actor role and note) is written by the handler.
 	_ = note
 	return tx.Commit()
 }

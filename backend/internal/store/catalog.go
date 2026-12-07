@@ -359,7 +359,7 @@ func (s *Store) ClaimStudent(ctx context.Context, studentID, userID string) (boo
 // tests. That is allowed for records entered by mistake, but never once
 // marking has started: marks, results and challenges are examination records.
 // The stored files of everything removed are returned so the caller can
-// delete them too (they were left behind on disk before).
+// delete them too.
 
 // scope: the scripts, class tests and answers a delete would take with it.
 type deleteScope struct {

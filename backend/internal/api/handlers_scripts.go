@@ -140,9 +140,8 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Refuse a duplicate before touching storage, and give every upload its own
-	// object name: storing under the code alone overwrote the PDF of the script
-	// that already had this code, and the clean-up after the failed insert then
-	// deleted it.
+	// object name, so a failed registration can never overwrite or delete the
+	// PDF of another script.
 	if taken, err := s.DB.ScriptTaken(r.Context(), code, courseID, studentID); err != nil {
 		mapStoreErr(w, err)
 		return

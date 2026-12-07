@@ -272,7 +272,7 @@ func (s *Store) Stats(ctx context.Context) (*models.Stats, error) {
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM grade_challenges WHERE status = 'OPEN'`).Scan(&st.Challenges)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM results`).Scan(&st.Resolved)
 	// A script "went to third review" if it is there now or was resolved by a
-	// third examiner; counting only the current status undercounted.
+	// third examiner.
 	var third, total int
 	_ = s.DB.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(sc.status = 'THIRD_REVIEW' OR EXISTS(

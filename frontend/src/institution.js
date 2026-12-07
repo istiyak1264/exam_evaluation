@@ -1,4 +1,5 @@
-// Institution details shown across the portal (masthead, footer, directory). Source: https://pust.ac.bd, read 2026-12-07.
+// Institution details shown across the portal (masthead, footer, directory).
+// Source: https://pust.ac.bd, read 2026-12-07.
 // Only office contacts are listed; personal phones and addresses are left out.
 // Update this file when an office holder changes.
 

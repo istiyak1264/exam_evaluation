@@ -111,9 +111,8 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }
 
-// handleClearAudit purges entries past the retention period. It used to empty
-// the whole trail, which let an administrator erase the record of their own
-// overrides; recent entries now always stay.
+// handleClearAudit purges entries past the retention period. Recent entries
+// always stay, so no administrator can erase the record of their own actions.
 func (s *Server) handleClearAudit(w http.ResponseWriter, r *http.Request) {
 	n, err := s.DB.PurgeAudit(r.Context())
 	if err != nil {

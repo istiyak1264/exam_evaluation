@@ -24,7 +24,7 @@ func TestPageCounterAcrossChunks(t *testing.T) {
 	}
 }
 
-// Regression tests for the bugs fixed alongside the class-test feature.
+// Regression tests for blind marking, appointments and account management.
 func TestBlindingAndAccountFixes(t *testing.T) {
 	h := newHarness(t)
 	adminID, adminTok := h.user(auth.RoleAdmin)

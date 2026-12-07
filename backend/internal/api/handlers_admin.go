@@ -379,7 +379,7 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if cur.Role == role {
-			// no-op
+			// role unchanged: nothing to check
 		} else if cur.Role == string(auth.RoleAdmin) {
 			n, err := s.DB.CountActiveAdmins(r.Context(), id)
 			if err != nil {
