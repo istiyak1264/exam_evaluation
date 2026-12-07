@@ -2,7 +2,7 @@ import { ADMINISTRATION, CSE_FACULTY, CSE_STAFF, DEPARTMENT, EXAM_OFFICE, UNIVER
 
 function People({ rows, contact = true }) {
   return (
-    <table>
+    <div className="table-scroll"><table>
       <thead><tr><th>Name</th><th>Designation</th>{contact && <><th>Email</th><th>Phone</th></>}</tr></thead>
       <tbody>
         {rows.map((p) => (
@@ -10,11 +10,11 @@ function People({ rows, contact = true }) {
             <td>{p.name}</td>
             <td>{p.title}{p.onLeave && <> <span className="badge warn">on study leave</span></>}</td>
             {contact && <td className="mono">{p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : '—'}</td>}
-            {contact && <td className="mono">{p.phone ?? '—'}</td>}
+            {contact && <td className="mono nowrap">{p.phone ?? '—'}</td>}
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   )
 }
 

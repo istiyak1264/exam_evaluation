@@ -403,7 +403,7 @@ function TeacherTest({ data, reload }) {
         </div>
         {pending && <p className="hint" style={{ margin: 0 }}>The AI is marking… this list refreshes on its own.</p>}
         {subs.length === 0 ? <p className="hint">No answers yet.</p> : (
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Student</th><th>Submitted</th><th>AI</th><th>Teacher</th><th>Final</th><th /></tr></thead>
             <tbody>
               {subs.map((s) => (
@@ -422,7 +422,7 @@ function TeacherTest({ data, reload }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 

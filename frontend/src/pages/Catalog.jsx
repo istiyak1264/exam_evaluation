@@ -169,7 +169,7 @@ export default function Catalog() {
             <input required placeholder="2022-23" value={sesName} onChange={(e) => setSesName(e.target.value)} style={{ padding: '.5rem', border: '1px solid var(--line)', borderRadius: 8, flex: 1 }} />
             <button className="btn primary">Add session</button>
           </form>
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Session</th><th>Active</th><th /></tr></thead>
             <tbody>
               {sessions.data?.sessions.map((s) => (
@@ -180,7 +180,7 @@ export default function Catalog() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           {sessions.data?.sessions.length === 0 && <Empty>No sessions yet.</Empty>}
         </div>
       )}
@@ -201,7 +201,7 @@ export default function Catalog() {
         {courses.loading && <Loading />}
         {courses.data?.courses.length === 0 && <Empty>No courses in this view.</Empty>}
         {courses.data && courses.data.courses.length > 0 && (
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Code</th><th>Title</th><th>Credit</th><th>Teacher</th><th>Scripts</th><th /></tr></thead>
             <tbody>
               {courses.data.courses.map((c) => (
@@ -225,7 +225,7 @@ export default function Catalog() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
 
         <details>
@@ -233,7 +233,7 @@ export default function Catalog() {
           {terms.map(([term, list]) => (
             <div key={term} style={{ marginTop: '.8rem' }}>
               <strong>{term}</strong>
-              <table>
+              <div className="table-scroll"><table>
                 <thead><tr><th>Code</th><th>Title</th><th>Credit</th></tr></thead>
                 <tbody>
                   {list.map((c) => (
@@ -244,7 +244,7 @@ export default function Catalog() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           ))}
         </details>
@@ -265,7 +265,7 @@ export default function Catalog() {
         </form>
         {students.data?.students.length === 0 && <Empty>No students.</Empty>}
         {students.data && students.data.students.length > 0 && (
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Student ID</th><th>Registration</th><th>Name</th><th>Session</th><th>Portal account</th><th /></tr></thead>
             <tbody>
               {students.data.students.map((s) => (
@@ -289,7 +289,7 @@ export default function Catalog() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
     </div>

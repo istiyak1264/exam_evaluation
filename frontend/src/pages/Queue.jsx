@@ -27,7 +27,7 @@ export default function Queue() {
 
       {data && data.queue.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Code</th><th>Course</th><th>Slot</th><th>Stage</th><th>Assigned</th><th /></tr></thead>
             <tbody>
               {data.queue.map((s) => (
@@ -45,7 +45,7 @@ export default function Queue() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>

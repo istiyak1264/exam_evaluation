@@ -39,7 +39,7 @@ export default function Scripts() {
 
       {data && data.scripts.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead>
               <tr><th>Code</th><th>Course</th><th>Student</th><th>Stage</th><th>Marks</th><th>Registered</th><th /></tr>
             </thead>
@@ -56,7 +56,7 @@ export default function Scripts() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
       {data && <p className="hint">{data.scripts.length} shown · final marks are averaged below a 13-mark gap and mediated by a third examiner at or above it.</p>}

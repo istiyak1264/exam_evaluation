@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth'
 import { SkipLink } from './components/gov'
@@ -51,6 +52,16 @@ const links = [
 
 function Layout({ children }) {
   const { user, signOut } = useAuth()
+  const { pathname } = useLocation()
+
+  // On phones the menu is one swipeable line: bring the current page's item into view.
+  useEffect(() => {
+    const active = document.querySelector('.navbar .navlink.active')
+    const bar = active?.parentElement
+    if (active && bar && bar.scrollWidth > bar.clientWidth) {
+      bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2
+    }
+  }, [pathname])
 
   return (
     <div className="shell">

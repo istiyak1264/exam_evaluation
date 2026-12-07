@@ -94,7 +94,7 @@ export default function Users() {
       {data && data.users.length === 0 && <Empty>No accounts.</Empty>}
       {data && data.users.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th /></tr></thead>
             <tbody>
               {data.users.map((u) => (
@@ -115,7 +115,7 @@ export default function Users() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>
