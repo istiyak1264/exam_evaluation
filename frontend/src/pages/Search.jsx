@@ -44,6 +44,9 @@ export default function Search() {
     }
   }
 
+  // newest resolution among the rows shown (rows are not sorted by it)
+  const lastResolved = (rows ?? []).map((r) => r.resolved_at).filter(Boolean).sort().at(-1)
+
   return (
     <div className="stack">
       <div className="page-head">
@@ -99,7 +102,7 @@ export default function Search() {
               ))}
             </tbody>
           </table></div>
-          <p className="hint">{rows.length} result(s) · last resolved {when(rows[0]?.resolved_at)}</p>
+          <p className="hint" style={{ padding: '0 0 0 .1rem', margin: '.8rem 0 0' }}>{rows.length} result{rows.length === 1 ? '' : 's'}{lastResolved ? ` · latest resolved ${when(lastResolved)}` : ''}</p>
         </div>
       )}
     </div>

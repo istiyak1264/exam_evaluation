@@ -16,6 +16,8 @@ export default function RegisterScript() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
+  // bumped after a registration so the file input is emptied too
+  const [fileKey, setFileKey] = useState(0)
 
   useEffect(() => {
     api.sessions().then((r) => {
@@ -51,10 +53,13 @@ export default function RegisterScript() {
     if (code.trim()) form.append('script_code', code.trim())
     form.append('file', file)
     setBusy(true)
+    setDone(null)
     try {
       const res = await api.registerScript(form)
       setDone({ id: res.script.id, code: res.script_code })
       setFile(null)
+      setFileKey((k) => k + 1)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
       setCode('')
       setStudentId('')
     } catch (err) {
@@ -121,7 +126,7 @@ export default function RegisterScript() {
         <div className="field-row">
           <div className="field">
             <label htmlFor="pdf">PDF scan</label>
-            <input id="pdf" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <input key={fileKey} id="pdf" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             <span className="hint">Max 25 MB. Header is validated as %PDF-.</span>
           </div>
           <div className="field">

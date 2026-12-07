@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, money, whenBST } from '../api'
+import { api, money, when } from '../api'
 import { useAuth } from '../auth'
 import { Badge, Empty, Loading, Note, StudentError, useFetch } from '../components/ui'
 
@@ -123,7 +123,7 @@ function TeacherView() {
                   <td>{t.title}<div className="hint">out of {money(t.total_marks)}</div></td>
                   <td>{t.course_code}<div className="hint">{t.session}</div></td>
                   <td><Badge status={t.status} /></td>
-                  <td className="hint">{t.due_at ? whenBST(t.due_at) : '—'}</td>
+                  <td className="hint">{t.due_at ? when(t.due_at) : '—'}</td>
                   <td className="mono">{t.submission_count}</td>
                   <td className="mono">{t.evaluated_count}</td>
                   <td>{t.results_published ? <span className="badge ok">published</span> : <span className="hint">withheld</span>}</td>
@@ -159,7 +159,7 @@ function StudentView() {
               <span className="caption">{t.course_code} · {t.course_title}</span>
               <h2 style={{ margin: 0 }}>{t.title}</h2>
               <div className="hint">
-                Out of {money(t.total_marks)}{t.due_at ? ` · due ${whenBST(t.due_at)}` : ''}
+                Out of {money(t.total_marks)}{t.due_at ? ` · due ${when(t.due_at)}` : ''}
               </div>
             </div>
             <div className="row">

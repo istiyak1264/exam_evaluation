@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 export function SkipLink() {
   return <a className="skip-link" href="#main">Skip to main content</a>
 }
@@ -9,7 +11,7 @@ export function Breadcrumbs({ items = [] }) {
       <ol>
         {items.map((it) => (
           <li key={it.label}>
-            {it.href ? <a href={it.href}>{it.label}</a> : <span aria-current="page">{it.label}</span>}
+            {it.href ? <Link to={it.href}>{it.label}</Link> : <span aria-current="page">{it.label}</span>}
           </li>
         ))}
       </ol>
@@ -43,7 +45,7 @@ export function TaskList({ items = [] }) {
       {items.map((t) => (
         <li className={`task-item task-${t.status}`} key={t.label}>
           <span className="task-name">
-            {t.href ? <a href={t.href}>{t.label}</a> : t.label}
+            {t.href ? <Link to={t.href}>{t.label}</Link> : t.label}
             {t.hint && <span className="task-hint">{t.hint}</span>}
           </span>
           <span className="task-status">

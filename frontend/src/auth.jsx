@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { api, tokens } from './api'
-
+import { api, REFRESH_KEY, tokens } from './api'
+import { toast } from './components/toast'
 
 const AuthContext = createContext(null)
 
@@ -12,8 +12,33 @@ export function AuthProvider({ children }) {
     if (!tokens.access && !tokens.refresh) { setLoading(false); return }
     api.me()
       .then((r) => setUser(r.user))
-      .catch(() => tokens.clear())
+      // A rejected session is cleared by the API client; a network error keeps
+      // the stored session so the next page load can resume it.
+      .catch(() => {})
       .finally(() => setLoading(false))
+  }, [])
+
+  // The session ended without the user signing out (refresh token expired or
+  // revoked): leave the protected pages and say why.
+  useEffect(() => {
+    const onCleared = (e) => {
+      setUser((u) => {
+        if (u && e.detail?.reason === 'expired') toast.fail('Your session has expired. Please sign in again.')
+        return null
+      })
+    }
+    // Signing in or out in another tab applies here too.
+    const onStorage = (e) => {
+      if (e.key !== REFRESH_KEY && e.key !== null) return
+      if (!e.newValue) setUser(null)
+      else api.me().then((r) => setUser(r.user)).catch(() => {})
+    }
+    window.addEventListener('auth:cleared', onCleared)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('auth:cleared', onCleared)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [])
 
   const signIn = useCallback(async (email, password) => {

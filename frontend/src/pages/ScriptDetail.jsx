@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { api, money, when } from '../api'
 import { useAuth } from '../auth'
 import { PdfPanel } from '../components/PdfPanel'
 import { Badge, Grade, Loading, Note } from '../components/ui'
 import { Breadcrumbs, Caption, SummaryList, TaskList } from '../components/gov'
+import { toast } from '../components/toast'
 
 export default function ScriptDetail() {
   const { id = '' } = useParams()
@@ -22,10 +23,11 @@ export default function ScriptDetail() {
   const [comment, setComment] = useState('')
   const [overrideScore, setOverrideScore] = useState('')
   const [overrideNote, setOverrideNote] = useState('')
-  const [msg, setMsg] = useState(null)
+  const [busy, setBusy] = useState(false)
 
-  async function load() {
-    setLoading(true)
+  // quiet: refresh after an action without swapping the page for a spinner
+  async function load(quiet = false) {
+    if (!quiet) setLoading(true)
     setError(null)
     try {
       const res = await api.script(id)
@@ -38,6 +40,7 @@ export default function ScriptDetail() {
     }
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id])
 
   useEffect(() => {
@@ -45,15 +48,17 @@ export default function ScriptDetail() {
     api.users('EVALUATOR').then((r) => setEvaluators(r.users)).catch(() => setEvaluators([]))
   }, [isEvaluator])
 
+  // A failed action keeps the page and its form as they were and says why.
   async function act(fn, note) {
-    setError(null)
-    setMsg(null)
+    setBusy(true)
     try {
       await fn()
-      setMsg(note)
-      await load()
+      toast.ok(note)
+      await load(true)
     } catch (e) {
-      setError((e).message)
+      toast.fail(e.message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -64,7 +69,7 @@ export default function ScriptDetail() {
   const status = blind?.status ?? script?.status ?? ''
   const maxMarks = blind?.max_marks ?? script?.max_marks ?? 100
   const final = script?.final_marks ?? blind?.final_marks ?? null
-  const hasMyMark = isEvaluator && blind?.marks.some((m) => m.slot === blind.my_slot)
+  const hasMyMark = isEvaluator && (blind?.marks ?? []).some((m) => m.slot === blind.my_slot)
 
   return (
     <div className="stack">
@@ -74,19 +79,19 @@ export default function ScriptDetail() {
       ]} />
 
       <div className="page-head">
+        <div>
         <Caption>
           {blind?.course_code ?? script?.course_code} · {blind?.course_title ?? script?.course_title} · paper out of {maxMarks}
           {!isEvaluator && script ? ` · ${script.page_count ?? '?'} page(s)` : ''}
         </Caption>
-        <h1 className="mono">{blind?.script_code ?? script?.script_code}</h1>
+        <h1 className="mono script-code">{blind?.script_code ?? script?.script_code}</h1>
         <div className="row" style={{ marginTop: '.6rem' }}>
           <Badge status={status} />
           {final !== null && <strong className="mono">Final {money(final)}</strong>}
           {final !== null && <Grade grade={final >= 70 ? 'A' : final >= 60 ? 'B' : final >= 50 ? 'C' : final >= 45 ? 'D' : final >= 40 ? 'E' : 'F'} />}
         </div>
+        </div>
       </div>
-
-      {msg && <Note kind="info">{msg}</Note>}
 
       {isEvaluator && (
         <Note kind="info">
@@ -101,7 +106,7 @@ export default function ScriptDetail() {
             { label: 'Script registered and anonymised', status: 'done', meta: 'Completed' },
             { label: 'Two examiners appointed', status: status === 'REGISTERED' ? 'todo' : 'done', meta: status === 'REGISTERED' ? 'Not started' : 'Completed' },
             { label: 'First and second marks submitted', status: marks.length >= 2 ? 'done' : status === 'EVAL_PENDING' ? 'current' : 'todo' },
-            { label: 'Third examination (gap of 13 or more)', hint: status === 'THIRD_REVIEW' ? 'A third examiner is required before this script can be resolved' : 'Only needed when the first two marks differ by 13 or more', status: status === 'THIRD_REVIEW' ? 'current' : final !== null ? 'done' : 'todo', meta: status === 'THIRD_REVIEW' ? 'Required' : final !== null && script?.method === 'MEDIAN_OF_THREE' ? 'Completed' : 'Not needed' },
+            { label: 'Third examination (gap of 13 or more)', hint: status === 'THIRD_REVIEW' ? 'A third examiner is required before this script can be resolved' : 'Only needed when the first two marks differ by 13 or more', status: status === 'THIRD_REVIEW' ? 'current' : final !== null ? 'done' : 'todo', meta: status === 'THIRD_REVIEW' ? 'Required' : final !== null && (script?.method ?? blind?.method) === 'MEDIAN_OF_THREE' ? 'Completed' : final !== null ? 'Not needed' : 'Only if needed' },
             { label: 'Result resolved', status: final !== null ? 'done' : 'todo', meta: final !== null ? 'Completed' : 'Not started' },
           ]}
         />
@@ -173,11 +178,11 @@ export default function ScriptDetail() {
                 <label>Comment (optional)</label>
                 <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />
               </div>
-              <button className="btn accent">Submit mark</button>
+              <button className="btn accent" disabled={busy}>{busy ? 'Submitting…' : 'Submit mark'}</button>
             </form>
           )}
 
-          {!isEvaluator && script && (
+          {!isEvaluator && script && ['REGISTERED', 'ASSIGNED', 'THIRD_REVIEW'].includes(status) && (
             <div className="card stack">
               <h2>Appointments</h2>
               {(status === 'REGISTERED' || status === 'ASSIGNED') && (
@@ -202,7 +207,7 @@ export default function ScriptDetail() {
                       {evaluators.filter((e) => e.is_active && e.id !== first).map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
                     </select>
                   </div>
-                  <button className="btn primary">Appoint both examiners</button>
+                  <button className="btn primary" disabled={busy}>Appoint both examiners</button>
                 </form>
               )}
               {status === 'THIRD_REVIEW' && (
@@ -222,7 +227,7 @@ export default function ScriptDetail() {
                       ))}
                     </select>
                   </div>
-                  <button className="btn primary">Appoint third examiner</button>
+                  <button className="btn primary" disabled={busy}>Appoint third examiner</button>
                 </form>
               )}
             </div>
@@ -235,7 +240,7 @@ export default function ScriptDetail() {
                 className="stack"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void act(() => api.override(id, Number(overrideScore), overrideNote), 'Result overridden.')
+                  void act(async () => { await api.override(id, Number(overrideScore), overrideNote); setOverrideScore(''); setOverrideNote('') }, 'Result overridden.')
                 }}
               >
                 <div className="field">
@@ -246,7 +251,7 @@ export default function ScriptDetail() {
                   <label>Reason</label>
                   <input required value={overrideNote} onChange={(e) => setOverrideNote(e.target.value)} />
                 </div>
-                <button className="btn">Apply override</button>
+                <button className="btn" disabled={busy}>Apply override</button>
               </form>
             </div>
           )}

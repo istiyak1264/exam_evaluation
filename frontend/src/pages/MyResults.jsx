@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { api, money, when } from '../api'
 import { PdfPanel } from '../components/PdfPanel'
 import { Breadcrumbs, SummaryList } from '../components/gov'
-import { Badge, Empty, Grade, Loading, Note, StudentError, useFetch } from '../components/ui'
+import { Badge, Empty, Grade, Loading, StudentError, useFetch } from '../components/ui'
+import { toast } from '../components/toast'
 
 export default function MyResults() {
   const { data, error, loading, reload } = useFetch(() => api.myResults(), [])
@@ -10,19 +11,17 @@ export default function MyResults() {
   const [challenging, setChallenging] = useState(null)
   const [reasons, setReasons] = useState({})
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState(null)
 
   async function challenge(scriptId) {
     setBusy(true)
-    setMsg(null)
     try {
       await api.createChallenge(scriptId, reasons[scriptId] ?? '')
       setReasons({ ...reasons, [scriptId]: '' })
       setChallenging(null)
-      setMsg('Challenge submitted. The board will review the script and, if upheld, your marks are released here.')
+      toast.ok('Challenge submitted. The board will review the script and, if upheld, your marks are released here.')
       reload()
     } catch (e) {
-      setMsg(e.message)
+      toast.fail(e.message)
     } finally {
       setBusy(false)
     }
@@ -42,7 +41,6 @@ export default function MyResults() {
         </div>
       </div>
 
-      {msg && <Note kind="info">{msg}</Note>}
 
       {data && data.results.length === 0 && <Empty>No scripts on record yet.</Empty>}
 

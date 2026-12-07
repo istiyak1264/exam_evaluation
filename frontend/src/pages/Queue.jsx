@@ -14,16 +14,16 @@ export default function Queue() {
           <h1>My marking</h1>
           <p>Scripts appointed to you. Identity is withheld — mark against the cover-sheet code only.</p>
         </div>
-        <div className="row">
-          <button className={`btn sm ${view === 'PENDING' ? 'primary' : ''}`} onClick={() => setView('PENDING')}>To mark</button>
-          <button className={`btn sm ${view === 'MARKED' ? 'primary' : ''}`} onClick={() => setView('MARKED')}>Submitted</button>
-          <button className={`btn sm ${view === '' ? 'primary' : ''}`} onClick={() => setView('')}>All</button>
+        <div className="segmented" role="group" aria-label="Show">
+          {[['PENDING', 'To mark'], ['MARKED', 'Submitted'], ['', 'All']].map(([v, label]) => (
+            <button key={label} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>
+          ))}
         </div>
       </div>
 
       {error && <Note kind="danger">{error}</Note>}
       {loading && <Loading />}
-      {data && data.queue.length === 0 && <Empty>Nothing here.</Empty>}
+      {data && data.queue.length === 0 && <Empty>{view === 'PENDING' ? 'No scripts are waiting for your mark.' : view === 'MARKED' ? 'You have not submitted any marks yet.' : 'No scripts have been appointed to you yet.'}</Empty>}
 
       {data && data.queue.length > 0 && (
         <div className="card">

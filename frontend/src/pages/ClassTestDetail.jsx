@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, money, whenBST } from '../api'
+import { api, money, when } from '../api'
 import { useAuth } from '../auth'
 import { ClassFile } from '../components/ClassFile'
 import { Breadcrumbs, Caption, SummaryList } from '../components/gov'
 import { Badge, Loading, Note, useFetch } from '../components/ui'
+import { toast } from '../components/toast'
 
 // toBSTInput renders an ISO time as a datetime-local value in Bangladesh time,
 // which is how the server reads a due date without an offset.
@@ -61,7 +62,7 @@ function StudentTest({ data, reload }) {
       setText('')
       setFile(null)
       e.target.reset()
-      setMsg({ kind: 'info', text: 'Answer submitted. Marks appear here once your teacher publishes them.' })
+      toast.ok('Answer submitted. Marks appear here once your teacher publishes them.')
       reload()
     } catch (err) {
       setMsg({ kind: 'danger', text: err.message })
@@ -78,7 +79,7 @@ function StudentTest({ data, reload }) {
       {sub && (
         <section className="card stack">
           <h2>Your answer</h2>
-          <p className="hint" style={{ margin: 0 }}>Submitted {whenBST(sub.submitted_at)}</p>
+          <p className="hint" style={{ margin: 0 }}>Submitted {when(sub.submitted_at)}</p>
           {sub.answer_text && <div className="answer-box"><p className="prewrap">{sub.answer_text}</p></div>}
           {sub.has_answer_file && (
             <>
@@ -115,7 +116,7 @@ function StudentTest({ data, reload }) {
           </div>
           <div className="row">
             <button className="btn primary" disabled={busy}>{busy ? 'Submitting…' : sub ? 'Replace answer' : 'Submit answer'}</button>
-            {t.due_at && <span className="hint">Due {whenBST(t.due_at)}</span>}
+            {t.due_at && <span className="hint">Due {when(t.due_at)}</span>}
           </div>
         </form>
       ) : (
@@ -204,7 +205,7 @@ function ReviewPanel({ test, sub, aiEnabled, onChanged }) {
     <section className="card stack" id="review">
       <h2>{sub.student_name} <span className="hint mono">{sub.student_no}</span></h2>
       {error && <Note kind="danger">{error}</Note>}
-      <p className="hint" style={{ margin: 0 }}>Submitted {whenBST(sub.submitted_at)}</p>
+      <p className="hint" style={{ margin: 0 }}>Submitted {when(sub.submitted_at)}</p>
       {sub.answer_text
         ? <div className="answer-box"><p className="prewrap">{sub.answer_text}</p></div>
         : <p className="hint">No typed answer.</p>}
@@ -325,8 +326,7 @@ function TeacherTest({ data, reload }) {
   const t = data.test
   const subs = data.submissions
   const [selected, setSelected] = useState(null)
-  const [msg, setMsg] = useState(null)
-  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
   const pending = subs.some((s) => s.ai_status === 'PENDING')
   const current = subs.find((s) => s.id === selected)
 
@@ -338,34 +338,30 @@ function TeacherTest({ data, reload }) {
   }, [pending, reload])
 
   async function act(fn, note) {
-    setError(null)
-    setMsg(null)
-    try { await fn(); setMsg(note); reload() } catch (err) { setError(err.message) }
+    setBusy(true)
+    try { await fn(); toast.ok(note); reload() } catch (err) { toast.fail(err.message) } finally { setBusy(false) }
   }
 
-  function changed(note) { setMsg(note); reload() }
+  function changed(note) { toast.ok(note); reload() }
 
   async function remove() {
     if (!window.confirm(`Delete “${t.title}” and all ${subs.length} answer(s)? This cannot be undone.`)) return
-    try { await api.deleteClassTest(t.id); nav('/class-tests') } catch (err) { setError(err.message) }
+    try { await api.deleteClassTest(t.id); toast.ok(`“${t.title}” deleted.`); nav('/class-tests') } catch (err) { toast.fail(err.message) }
   }
 
   const unmarked = subs.filter((s) => s.final_score == null).length
 
   return (
     <>
-      {msg && <Note kind="info">{msg}</Note>}
-      {error && <Note kind="danger">{error}</Note>}
-
       <section className="card stack">
         <h2>Status</h2>
         <SummaryList rows={[
           { key: 'Students', value: t.status === 'DRAFT' ? 'Hidden (draft)' : t.status === 'OPEN' && !t.results_published ? 'Visible, accepting answers' : t.status === 'OPEN' ? 'Visible; answers locked because results are published' : 'Visible, closed to answers' },
-          { key: 'Due', value: t.due_at ? whenBST(t.due_at) : 'No deadline' },
+          { key: 'Due', value: t.due_at ? when(t.due_at) : 'No deadline' },
           { key: 'Answers', value: `${subs.length} received · ${subs.length - unmarked} marked` },
           { key: 'Results', value: t.results_published ? 'Published to students' : 'Withheld from students' },
         ]} />
-        <div className="row">
+        <div className="row status-actions" aria-busy={busy}>
           {t.status !== 'OPEN' && <button className="btn primary" onClick={() => void act(() => api.patchClassTest(t.id, { status: 'OPEN' }), 'Test opened to students.')}>Open to students</button>}
           {t.status === 'OPEN' && <button className="btn" onClick={() => void act(() => api.patchClassTest(t.id, { status: 'CLOSED' }), 'Test closed.')}>Close answers</button>}
           {t.status !== 'DRAFT' && subs.length === 0 && <button className="btn secondary" onClick={() => void act(() => api.patchClassTest(t.id, { status: 'DRAFT' }), 'Back to draft.')}>Back to draft</button>}
@@ -409,12 +405,11 @@ function TeacherTest({ data, reload }) {
               {subs.map((s) => (
                 <tr key={s.id} className={s.id === selected ? 'is-selected' : ''}>
                   <td>{s.student_name}<div className="hint mono">{s.student_no}</div></td>
-                  <td className="hint">{whenBST(s.submitted_at)}</td>
+                  <td className="hint">{when(s.submitted_at)}</td>
                   <td>
                     {s.ai_status === 'DONE'
                       ? <><span className="mono">{money(s.ai_score)}</span>{s.ai_flagged && <div className="badge warn">check</div>}</>
-                      : <Badge status={s.ai_status === 'NONE' ? 'DRAFT' : s.ai_status} />}
-                    {s.ai_status === 'NONE' && <span className="hint"> not run</span>}
+                      : s.ai_status === 'NONE' ? <span className="hint">not run</span> : <Badge status={s.ai_status} />}
                   </td>
                   <td className="mono">{s.teacher_score != null ? money(s.teacher_score) : '—'}</td>
                   <td><strong className="mono">{s.final_score != null ? money(s.final_score) : '—'}</strong>{s.final_source && <div className="hint">{s.final_source === 'AI' ? 'AI mark' : 'your mark'}</div>}</td>
@@ -451,7 +446,7 @@ export default function ClassTestDetail() {
           <h1>{t.title}</h1>
           <div className="row" style={{ marginTop: '.4rem' }}>
             <Badge status={t.status} />
-            <span className="hint">Out of {money(t.total_marks)}{t.due_at ? ` · due ${whenBST(t.due_at)}` : ''}</span>
+            <span className="hint">Out of {money(t.total_marks)}{t.due_at ? ` · due ${when(t.due_at)}` : ''}</span>
           </div>
         </div>
       </div>

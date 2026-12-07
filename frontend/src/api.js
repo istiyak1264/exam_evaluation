@@ -14,11 +14,17 @@ export const tokens = {
     localStorage.setItem(ACCESS, access)
     localStorage.setItem(REFRESH, refresh)
   },
-  clear() {
+  // reason 'expired' tells the app the session ended on its own, not by sign-out.
+  clear(reason = 'signout') {
+    const had = localStorage.getItem(REFRESH) !== null
     localStorage.removeItem(ACCESS)
     localStorage.removeItem(REFRESH)
+    if (had) window.dispatchEvent(new CustomEvent('auth:cleared', { detail: { reason } }))
   },
 }
+
+// Key the auth provider watches for sign-in and sign-out in other tabs.
+export const REFRESH_KEY = REFRESH
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -40,7 +46,7 @@ async function refreshOnce() {
         body: JSON.stringify({ refresh_token: rt }),
       })
       if (!res.ok) {
-        tokens.clear()
+        tokens.clear('expired')
         return false
       }
       const body = await res.json()
@@ -69,7 +75,7 @@ async function request(method, path, body, retry = true) {
   const res = await fetch(path, { method, headers, body: payload })
   if (res.status === 401 && retry && tokens.refresh) {
     if (await refreshOnce()) return request(method, path, body, false)
-    tokens.clear()
+    tokens.clear('expired')
   }
   if (!res.ok) {
     let msg = res.statusText
@@ -188,9 +194,16 @@ export function money(n) {
   return n === null || n === undefined ? '—' : n.toFixed(2)
 }
 
+// when: a readable Bangladesh time for pages ("13 Nov 2026, 14:02"); the audit
+// trail keeps whenBST, which adds seconds.
+const readable = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+})
+
 export function when(iso) {
   if (!iso) return '—'
-  return new Date(iso).toLocaleString()
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : readable.format(d)
 }
 
 // Bangladesh Standard Time (UTC+6), used wherever records are shown to staff.

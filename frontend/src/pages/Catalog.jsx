@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Empty, Loading, Note, useFetch } from '../components/ui'
+import { Empty, Loading, useFetch } from '../components/ui'
+import { toast } from '../components/toast'
 
 // CoursePicker is a syllabus dropdown: terms list their courses, and the two
 // optional slots stay collapsed behind an arrow until clicked.
@@ -98,12 +99,14 @@ export default function Catalog() {
   const staff = useFetch(() => api.users(), [])
   const teachers = (staff.data?.users ?? []).filter((u) => u.is_active && (u.role === 'EVALUATOR' || u.role === 'ADMIN'))
   const catalog = useFetch(() => api.courseCatalog(), [])
-  const [msg, setMsg] = useState(null)
   const [sesName, setSesName] = useState('')
   const [catalogId, setCatalogId] = useState('')
   const [stuForm, setStuForm] = useState({ student_no: '', registration_no: '', full_name: '', email: '' })
 
   const picked = catalog.data?.courses.find((c) => c.id === catalogId)
+  // A portal account can belong to one student record only.
+  const linkedIds = new Set((students.data?.students ?? []).map((s) => s.user_id).filter(Boolean))
+  const unlinkedPortalUsers = (portalUsers.data?.users ?? []).filter((u) => !linkedIds.has(u.id))
 
   // Group the fixed curriculum by study term so the picker reads like the syllabus.
   const terms = useMemo(() => {
@@ -115,16 +118,20 @@ export default function Catalog() {
     return [...out.entries()]
   }, [catalog.data])
 
+  // run reports through a notification and returns whether it worked, so a
+  // form is cleared only after a successful save.
   async function run(fn, note) {
-    setMsg(null)
     try {
       await fn()
-      setMsg(note)
+      toast.ok(note)
       sessions.reload()
       courses.reload()
       students.reload()
+      portalUsers.reload()
+      return true
     } catch (e) {
-      setMsg(e.message)
+      toast.fail(e.message)
+      return false
     }
   }
 
@@ -157,7 +164,6 @@ export default function Catalog() {
         </select>
       </div>
 
-      {msg && <Note kind="info">{msg}</Note>}
 
       {isAdmin && (
         <div className="card stack">
@@ -189,8 +195,8 @@ export default function Catalog() {
         <h2>Courses</h2>
         <form className="row" onSubmit={(e) => {
           e.preventDefault()
-          if (!sessionId) { setMsg('Pick a session first.'); return }
-          if (!catalogId) { setMsg('Pick a course from the curriculum.'); return }
+          if (!sessionId) { toast.fail('Choose a session in the list at the top of the page first.'); return }
+          if (!catalogId) { toast.fail('Pick a course from the curriculum.'); return }
           void run(async () => { await api.createCourse({ catalog_id: catalogId, session_id: sessionId }); setCatalogId('') }, 'Course added.')
         }}>
           <CoursePicker courses={catalog.data?.courses ?? []} value={catalogId} onChange={setCatalogId} />
@@ -254,8 +260,8 @@ export default function Catalog() {
         <h2>Students</h2>
         <form className="row" onSubmit={(e) => {
           e.preventDefault()
-          if (!sessionId) { setMsg('Pick a session first.'); return }
-          void run(() => api.createStudent({ ...stuForm, session_id: sessionId }), 'Student added.')
+          if (!sessionId) { toast.fail('Choose a session in the list at the top of the page first.'); return }
+          void run(() => api.createStudent({ ...stuForm, session_id: sessionId }), `${stuForm.full_name} added.`).then((ok) => { if (ok) setStuForm({ student_no: '', registration_no: '', full_name: '', email: '' }) })
         }}>
           <input required placeholder="Student ID" value={stuForm.student_no} onChange={(e) => setStuForm({ ...stuForm, student_no: e.target.value })} />
           <input required placeholder="Registration no" value={stuForm.registration_no} onChange={(e) => setStuForm({ ...stuForm, registration_no: e.target.value })} />
@@ -279,7 +285,7 @@ export default function Catalog() {
 
                       >
                         <option value="">link account…</option>
-                        {(portalUsers.data?.users ?? []).map((u) => (
+                        {unlinkedPortalUsers.map((u) => (
                           <option key={u.id} value={u.id}>{u.email}</option>
                         ))}
                       </select>

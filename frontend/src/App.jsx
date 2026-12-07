@@ -18,6 +18,7 @@ import Account from './pages/Account'
 import ClassTests from './pages/ClassTests'
 import ClassTestDetail from './pages/ClassTestDetail'
 import Directory from './pages/Directory'
+import { Toaster } from './components/toast'
 import { DEPARTMENT, EXAM_OFFICE, UNIVERSITY } from './institution'
 
 const home = {
@@ -39,9 +40,9 @@ const links = [
   { to: '/dashboard', label: 'Dashboard', roles: ['ADMIN'] },
   { to: '/scripts', label: 'Scripts', roles: ['ADMIN'] },
   { to: '/scripts/new', label: 'Register script', roles: ['ADMIN'] },
+  { to: '/queue', label: 'My marking', roles: ['EVALUATOR'] },
   { to: '/search', label: 'Find results', roles: ['ADMIN', 'EVALUATOR'] },
   { to: '/challenges', label: 'Challenges', roles: ['ADMIN'] },
-  { to: '/queue', label: 'My marking', roles: ['EVALUATOR'] },
   { to: '/me', label: 'My results', roles: ['STUDENT'] },
   { to: '/class-tests', label: 'Class tests', roles: ['ADMIN', 'EVALUATOR', 'STUDENT'] },
   { to: '/admin/users', label: 'People', roles: ['ADMIN'] },
@@ -142,6 +143,8 @@ function Layout({ children }) {
 export default function App() {
   const { user, loading } = useAuth()
   return (
+    <>
+      <Toaster />
     <Routes>
       <Route path="/login" element={user && !loading ? <Navigate to={home[user.role]} replace /> : <Login />} />
       <Route
@@ -173,5 +176,6 @@ export default function App() {
         }
       />
     </Routes>
+    </>
   )
 }

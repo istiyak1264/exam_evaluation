@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, when } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
+import { toast } from '../components/toast'
 
 const ROLES = ['ADMIN', 'EVALUATOR', 'STUDENT']
 
@@ -8,34 +9,30 @@ export default function Users() {
   const [role, setRole] = useState('')
   const { data, error, loading, reload } = useFetch(() => api.users(role), [role])
   const [form, setForm] = useState({ email: '', full_name: '', role: 'EVALUATOR', password: '', student_no: '', registration_no: '' })
-  const [msg, setMsg] = useState(null)
 
   async function create(e) {
     e.preventDefault()
-    setMsg(null)
     try {
       await api.createUser(form)
-      setMsg(`${form.full_name} created.`)
+      toast.ok(`${form.full_name} created.`)
       setForm({ email: '', full_name: '', role: 'EVALUATOR', password: '', student_no: '', registration_no: '' })
       reload()
     } catch (err) {
-      setMsg((err).message)
+      toast.fail(err.message)
     }
   }
 
   async function changeRole(id, role) {
-    setMsg(null)
-    try { await api.patchUser(id, { role }); reload() } catch (e) { setMsg((e).message) }
+    try { await api.patchUser(id, { role }); reload() } catch (e) { toast.fail(e.message) }
   }
 
   async function remove(u) {
     if (!window.confirm(`Delete ${u.full_name}? Accounts with marking history can only be disabled.`)) return
-    setMsg(null)
-    try { await api.deleteUser(u.id); setMsg(`${u.full_name} deleted.`); reload() } catch (e) { setMsg((e).message) }
+    try { await api.deleteUser(u.id); toast.ok(`${u.full_name} deleted.`); reload() } catch (e) { toast.fail(e.message) }
   }
 
   async function toggle(id, active) {
-    try { await api.patchUser(id, { is_active: active }); reload() } catch (e) { setMsg((e).message) }
+    try { await api.patchUser(id, { is_active: active }); reload() } catch (e) { toast.fail(e.message) }
   }
 
   return (
@@ -51,7 +48,6 @@ export default function Users() {
         </select>
       </div>
 
-      {msg && <Note kind="info">{msg}</Note>}
       {error && <Note kind="danger">{error}</Note>}
 
       <form className="card grid" onSubmit={create}>

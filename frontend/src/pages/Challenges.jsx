@@ -2,21 +2,24 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, when } from '../api'
 import { Badge, Empty, Loading, Note, useFetch } from '../components/ui'
+import { toast } from '../components/toast'
 
 export default function Challenges() {
   const [status, setStatus] = useState('OPEN')
   const { data, error, loading, reload } = useFetch(() => api.challenges(status), [status])
   const [notes, setNotes] = useState({})
-  const [msg, setMsg] = useState(null)
+  const [busy, setBusy] = useState(null)
 
   async function decide(id, decision) {
-    setMsg(null)
+    setBusy(id)
     try {
       await api.decideChallenge(id, decision, notes[id] ?? '')
-      setMsg(`Challenge ${decision.toLowerCase()}.`)
+      toast.ok(decision === 'UPHELD' ? 'Challenge upheld. The marks are now visible to the student.' : 'Challenge dismissed. The marks stay withheld.')
       reload()
     } catch (e) {
-      setMsg((e).message)
+      toast.fail(e.message)
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -25,18 +28,15 @@ export default function Challenges() {
       <div className="page-head">
         <div>
           <h1>Grade challenges</h1>
-          <p>Students can contest a published mark once. Upheld challenges go to the board for remarking.</p>
+          <p>A student can challenge each resolved script once. Upholding releases the examiners' marks, the final mark and the grade to the student; dismissing keeps them withheld.</p>
         </div>
-        <div className="row">
-          {['OPEN', 'UPHELD', 'DISMISSED', ''].map((s) => (
-            <button key={s || 'all'} className={`btn sm ${status === s ? 'primary' : ''}`} onClick={() => setStatus(s)}>
-              {s ? s.toLowerCase() : 'all'}
-            </button>
+        <div className="segmented" role="group" aria-label="Show">
+          {[['OPEN', 'Open'], ['UPHELD', 'Upheld'], ['DISMISSED', 'Dismissed'], ['', 'All']].map(([s, label]) => (
+            <button key={label} type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>{label}</button>
           ))}
         </div>
       </div>
 
-      {msg && <Note kind="info">{msg}</Note>}
       {error && <Note kind="danger">{error}</Note>}
       {loading && <Loading />}
       {data && data.challenges.length === 0 && <Empty>No challenges in this bucket.</Empty>}
@@ -63,8 +63,8 @@ export default function Challenges() {
                 onChange={(e) => setNotes({ ...notes, [c.id]: e.target.value })}
                 className="grow"
               />
-              <button className="btn accent sm" onClick={() => void decide(c.id, 'UPHELD')}>Uphold</button>
-              <button className="btn sm" onClick={() => void decide(c.id, 'DISMISSED')}>Dismiss</button>
+              <button className="btn accent sm" disabled={busy === c.id} onClick={() => void decide(c.id, 'UPHELD')}>Uphold</button>
+              <button className="btn sm secondary" disabled={busy === c.id} onClick={() => void decide(c.id, 'DISMISSED')}>Dismiss</button>
             </div>
           )}
         </div>

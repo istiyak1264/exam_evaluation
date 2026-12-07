@@ -1,22 +1,21 @@
 import { useState } from 'react'
 import { api, whenBST } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
+import { toast } from '../components/toast'
 
 export default function Audit() {
   const { data, error, loading, reload } = useFetch(() => api.audit(), [])
-  const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
 
   async function clearLogs() {
     if (!window.confirm('Clear the whole audit trail? This cannot be undone.')) return
     setBusy(true)
-    setMsg(null)
     try {
       const res = await api.clearAudit()
-      setMsg(`Audit trail cleared — ${res.cleared} entr${res.cleared === 1 ? 'y' : 'ies'} removed.`)
+      toast.ok(`Audit trail cleared — ${res.cleared} entr${res.cleared === 1 ? 'y' : 'ies'} removed.`)
       reload()
     } catch (e) {
-      setMsg(e.message)
+      toast.fail(e.message)
     } finally {
       setBusy(false)
     }
@@ -34,7 +33,6 @@ export default function Audit() {
         </button>
       </div>
 
-      {msg && <Note kind="info">{msg}</Note>}
       {error && <Note kind="danger">{error}</Note>}
       {loading && <Loading />}
       {data && data.entries.length === 0 && <Empty>Nothing recorded yet.</Empty>}
@@ -50,7 +48,7 @@ export default function Audit() {
                   <td>{e.actor_name ?? 'system'}<div className="hint">{e.actor_role ?? ''}</div></td>
                   <td className="mono">{e.action}</td>
                   <td className="hint">{e.entity}</td>
-                  <td className="mono" style={{ fontSize: '.75rem', maxWidth: 320, wordBreak: 'break-all' }}>{JSON.stringify(e.meta)}</td>
+                  <td className="mono wrap" style={{ fontSize: '.75rem', maxWidth: 320, wordBreak: 'break-all' }}>{JSON.stringify(e.meta)}</td>
                 </tr>
               ))}
             </tbody>
