@@ -41,7 +41,7 @@ export default function Audit() {
 
       {data && data.entries.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>When (BST)</th><th>Actor</th><th>Action</th><th>Entity</th><th>Detail</th></tr></thead>
             <tbody>
               {data.entries.map((e) => (
@@ -54,7 +54,7 @@ export default function Audit() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>

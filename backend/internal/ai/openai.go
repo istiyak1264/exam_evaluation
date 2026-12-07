@@ -35,6 +35,11 @@ type OpenAICompat struct {
 
 	mu    sync.Mutex
 	model string // empty until chosen from the service's model list
+	// auto is true when the model is chosen from the service's list (no
+	// AI_MODEL): a chosen model the key cannot use is then swapped for the
+	// next candidate instead of failing every marking.
+	auto bool
+	bad  map[string]bool
 }
 
 // NewOpenAICompat builds a grader. model may be empty: the first marking
@@ -45,6 +50,8 @@ func NewOpenAICompat(baseURL, apiKey, model string) *OpenAICompat {
 		baseURL:   baseURL,
 		apiKey:    apiKey,
 		model:     model,
+		auto:      model == "",
+		bad:       map[string]bool{},
 		pdfAsFile: strings.HasPrefix(baseURL, OpenAIBaseURL),
 		http:      &http.Client{Timeout: 5 * time.Minute},
 	}
@@ -71,7 +78,7 @@ func (o *OpenAICompat) ChooseModel(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	m := pickModel(ids)
+	m := pickModelExcept(ids, o.bad)
 	if m == "" {
 		return "", errors.New("no suitable model found; set AI_MODEL")
 	}
@@ -109,14 +116,50 @@ func (o *OpenAICompat) listModels(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
+// dropModel forgets an automatically chosen model the key cannot use, so the
+// next marking picks another. It reports whether another may be tried.
+func (o *OpenAICompat) dropModel(model string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.auto {
+		return false
+	}
+	o.bad[model] = true
+	if o.model == model {
+		o.model = ""
+	}
+	return true
+}
+
+// modelUnusable reports an error meaning this model, not the request, is the
+// problem: it was retired (404) or has no free-tier quota at all.
+func modelUnusable(err error) bool {
+	var se *serviceError
+	if !errors.As(err, &se) {
+		return false
+	}
+	return se.status == http.StatusNotFound || (se.status == http.StatusTooManyRequests && noFreeTier(se.body))
+}
+
+// noFreeTier spots Gemini's "limit: 0" quota error: the model is not offered
+// on the free tier, so waiting will not help.
+func noFreeTier(body string) bool {
+	return strings.Contains(body, "limit: 0")
+}
+
 // pickModel chooses a fast general model that reads images: the newest
 // stable Gemini "flash" or OpenAI "mini" model, else any non-specialised one.
-func pickModel(ids []string) string {
-	skip := []string{"image", "tts", "audio", "live", "embed", "realtime", "transcribe",
+func pickModel(ids []string) string { return pickModelExcept(ids, nil) }
+
+func pickModelExcept(ids []string, exclude map[string]bool) string {
+	skip := []string{"omni", "image", "tts", "audio", "live", "embed", "realtime", "transcribe",
 		"search", "moderation", "dall-e", "whisper", "vision-preview", "native", "robotics", "computer-use", "deep-research"}
 	var usable []string
 outer:
 	for _, id := range ids {
+		if exclude[id] {
+			continue
+		}
 		l := strings.ToLower(id)
 		for _, s := range skip {
 			if strings.Contains(l, s) {
@@ -128,6 +171,8 @@ outer:
 	// Newest first: version numbers sort higher as strings within a family.
 	sort.Sort(sort.Reverse(sort.StringSlice(usable)))
 	prefer := []func(string) bool{
+		// Google's stable alias for its current Flash model, free-tier friendly.
+		func(l string) bool { return l == "gemini-flash-latest" },
 		func(l string) bool {
 			return strings.HasPrefix(l, "gemini-") && strings.Contains(l, "flash") && !strings.Contains(l, "lite") && !strings.Contains(l, "preview") && !strings.Contains(l, "exp")
 		},
@@ -181,16 +226,26 @@ func text(s string) map[string]any { return map[string]any{"type": "text", "text
 
 // Grade marks one answer.
 func (o *OpenAICompat) Grade(ctx context.Context, in Input) (*Result, error) {
+	for attempt := 0; ; attempt++ {
+		r, model, err := o.grade(ctx, in)
+		if err != nil && attempt < 3 && modelUnusable(err) && o.dropModel(model) {
+			continue
+		}
+		return r, err
+	}
+}
+
+func (o *OpenAICompat) grade(ctx context.Context, in Input) (*Result, string, error) {
 	model, err := o.ChooseModel(ctx)
 	if err != nil {
-		return nil, err
+		return nil, model, err
 	}
 
 	var parts []map[string]any
 	if in.QuestionFile != nil {
 		p, err := o.attachmentPart(in.QuestionFile)
 		if err != nil {
-			return nil, err
+			return nil, model, err
 		}
 		parts = append(parts, p, text("The attachment above is the question paper."))
 	}
@@ -198,7 +253,7 @@ func (o *OpenAICompat) Grade(ctx context.Context, in Input) (*Result, error) {
 	if in.AnswerFile != nil {
 		p, err := o.attachmentPart(in.AnswerFile)
 		if err != nil {
-			return nil, err
+			return nil, model, err
 		}
 		parts = append(parts, p, text("The attachment above is the student's answer script."))
 	}
@@ -231,13 +286,13 @@ func (o *OpenAICompat) Grade(ctx context.Context, in Input) (*Result, error) {
 		content, err = o.complete(ctx, body)
 	}
 	if err != nil {
-		return nil, err
+		return nil, model, err
 	}
 	out, err := parseResult(content)
 	if err != nil {
-		return nil, err
+		return nil, model, err
 	}
-	return finish(out, in.TotalMarks, model), nil
+	return finish(out, in.TotalMarks, model), model, nil
 }
 
 func mentionsFormat(body string) bool {
@@ -314,14 +369,26 @@ func (e *serviceError) Error() string { return e.msg }
 
 func statusError(status int, body []byte) error {
 	detail := string(body)
-	var env struct {
+	type envelope struct {
 		Error struct {
 			Message string `json:"message"`
+			// OpenAI sends a string code, Gemini a number.
+			Code json.RawMessage `json:"code"`
+			Type string          `json:"type"`
 		} `json:"error"`
 	}
-	if json.Unmarshal(body, &env) == nil && env.Error.Message != "" {
+	var env envelope
+	if json.Unmarshal(body, &env) != nil {
+		// Gemini wraps its error object in a one-element array.
+		var list []envelope
+		if json.Unmarshal(body, &list) == nil && len(list) > 0 {
+			env = list[0]
+		}
+	}
+	if env.Error.Message != "" {
 		detail = env.Error.Message
 	}
+	code := strings.ToLower(string(env.Error.Code))
 	if len(detail) > 200 {
 		detail = detail[:200]
 	}
@@ -334,7 +401,13 @@ func statusError(status int, body []byte) error {
 	case 413:
 		e.msg = "the files are too large for the AI to read"
 	case 429:
-		e.msg = "the AI service's rate or free-tier limit was reached; try again later"
+		if noFreeTier(string(body)) {
+			e.msg = "this AI model is not available on the key's free tier; set AI_MODEL (e.g. gemini-flash-latest) or enable billing"
+		} else if env.Error.Type == "insufficient_quota" || strings.Contains(code, "credit") || strings.Contains(code, "quota") {
+			e.msg = "the AI account has no credit left; add credit to it, or switch to a free GEMINI_API_KEY"
+		} else {
+			e.msg = "the AI service's rate or free-tier limit was reached; try again later"
+		}
 	default:
 		e.msg = fmt.Sprintf("AI service error %d: %s", status, strings.TrimSpace(detail))
 	}

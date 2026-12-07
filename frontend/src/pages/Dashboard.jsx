@@ -29,7 +29,7 @@ export default function Dashboard() {
 
       <div className="card stack">
         <h2>Pipeline</h2>
-        <table>
+        <div className="table-scroll"><table>
           <thead><tr><th>Stage</th><th>Scripts</th></tr></thead>
           <tbody>
             {statuses.map((s) => (
@@ -39,19 +39,19 @@ export default function Dashboard() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       <div className="card stack">
         <h2>Staff accounts</h2>
-        <table>
+        <div className="table-scroll"><table>
           <thead><tr><th>Role</th><th>Accounts</th></tr></thead>
           <tbody>
             {Object.entries(data.users_by_role).map(([role, n]) => (
               <tr key={role}><td>{role.replace('_', ' ').toLowerCase()}</td><td className="mono">{n}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   )

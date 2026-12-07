@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, when } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
+import { CSE_FACULTY } from '../institution'
 
 const ROLES = ['ADMIN', 'EVALUATOR', 'STUDENT']
 
@@ -55,6 +56,22 @@ export default function Users() {
       {error && <Note kind="danger">{error}</Note>}
 
       <form className="card grid" onSubmit={create}>
+        {form.role !== 'STUDENT' && (
+          <div className="field">
+            <label>CSE teacher (fills name and email)</label>
+            <select value="" onChange={(e) => {
+              const t = CSE_FACULTY.find((f) => f.email === e.target.value)
+              if (t) setForm({ ...form, full_name: t.name, email: t.email })
+            }}>
+              <option value="">Choose from the department…</option>
+              {CSE_FACULTY.map((f) => (
+                <option key={f.email} value={f.email} disabled={data?.users.some((u) => u.email === f.email)}>
+                  {f.name} — {f.title}{f.onLeave ? ' (study leave)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="field"><label>Full name</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
         <div className="field"><label>Email</label><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
         <div className="field">
@@ -66,8 +83,8 @@ export default function Users() {
         <div className="field"><label>Password</label><input type="text" minLength={10} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
         {form.role === 'STUDENT' && (
           <>
-            <div className="field"><label>Student ID</label><input value={form.student_no} onChange={(e) => setForm({ ...form, student_no: e.target.value })} placeholder="e.g. 0401" /></div>
-            <div className="field"><label>Registration number</label><input value={form.registration_no} onChange={(e) => setForm({ ...form, registration_no: e.target.value })} placeholder="e.g. 0401" /></div>
+            <div className="field"><label>Student ID</label><input value={form.student_no} onChange={(e) => setForm({ ...form, student_no: e.target.value })} placeholder="e.g. 210101" /></div>
+            <div className="field"><label>Registration number</label><input value={form.registration_no} onChange={(e) => setForm({ ...form, registration_no: e.target.value })} placeholder="e.g. 1011956" /></div>
           </>
         )}
         <div className="field" style={{ justifyContent: 'end' }}><button className="btn primary">Create account</button></div>
@@ -77,7 +94,7 @@ export default function Users() {
       {data && data.users.length === 0 && <Empty>No accounts.</Empty>}
       {data && data.users.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th /></tr></thead>
             <tbody>
               {data.users.map((u) => (
@@ -98,7 +115,7 @@ export default function Users() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>

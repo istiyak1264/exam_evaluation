@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { DEPARTMENT } from '../institution'
 
 export function Badge({ status }) {
   const map = {
@@ -54,4 +55,19 @@ export function Loading() {
 
 export function ErrorBox({ message }) {
   return <Note kind="danger">{message}</Note>
+}
+
+// StudentError explains the one error every new student account hits before the
+// office links it to a student record; anything else is shown as it came.
+export function StudentError({ error }) {
+  if (/no student record linked/i.test(error ?? '')) {
+    return (
+      <Note kind="info">
+        Your portal account is not linked to a student record yet, so there is nothing to show.
+        Ask the department office (<a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a>) to link it
+        with your student ID and registration number.
+      </Note>
+    )
+  }
+  return <Note kind="danger">{error}</Note>
 }

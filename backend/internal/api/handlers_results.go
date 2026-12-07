@@ -6,41 +6,36 @@ import (
 	"strings"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
+	"github.com/istiyak/exam-evaluation/internal/models"
 )
 
 // handleSearch is the registrar/hall-team retrieval screen.
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	rows, err := s.DB.SearchResults(r.Context(), strings.TrimSpace(q.Get("q")),
-		q.Get("session_id"), q.Get("course_id"), q.Get("status"), "", intParam(r, "limit", 100))
+	u := userFrom(r.Context())
+	needle := strings.TrimSpace(q.Get("q"))
+	examiner := u.Role == string(auth.RoleEvaluator)
+	var rows []models.ResultRow
+	var err error
+	if examiner {
+		// Examiners are blind: they find only scripts appointed to them, by
+		// cover-sheet code only, so a name search reveals nothing.
+		rows, err = s.DB.SearchResultsForExaminer(r.Context(), u.ID, needle,
+			q.Get("session_id"), q.Get("course_id"), q.Get("status"), intParam(r, "limit", 100))
+	} else {
+		rows, err = s.DB.SearchResults(r.Context(), needle,
+			q.Get("session_id"), q.Get("course_id"), q.Get("status"), "", intParam(r, "limit", 100))
+	}
 	if err != nil {
 		s.log().Error("search failed", "err", err)
 		mapStoreErr(w, err)
 		return
 	}
-	// Examiners are blind: they find only scripts appointed to them, without
-	// the student's identity (searching by name would otherwise unmask them).
-	if u := userFrom(r.Context()); u.Role == string(auth.RoleEvaluator) {
-		mine, err := s.DB.AssignedScriptIDs(r.Context(), u.ID)
-		if err != nil {
-			mapStoreErr(w, err)
-			return
+	if examiner {
+		for i := range rows {
+			rows[i].StudentID, rows[i].StudentNo, rows[i].StudentName = "", "", ""
+			rows[i].Challenge = nil
 		}
-		needle := strings.ToUpper(strings.TrimSpace(q.Get("q")))
-		kept := rows[:0]
-		for _, row := range rows {
-			if !mine[row.ScriptID] {
-				continue
-			}
-			// Match the cover-sheet code only, so a name search reveals nothing.
-			if needle != "" && !strings.Contains(strings.ToUpper(row.Code), needle) {
-				continue
-			}
-			row.StudentID, row.StudentNo, row.StudentName = "", "", ""
-			row.Challenge = nil
-			kept = append(kept, row)
-		}
-		rows = kept
 	}
 	s.audit(r, "RESULT_SEARCH", "result", "", map[string]any{"q": q.Get("q")})
 	writeJSON(w, http.StatusOK, map[string]any{"results": rows, "count": len(rows)})
@@ -98,11 +93,22 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 		if row.FinalMarks != nil {
 			final = ftoa(*row.FinalMarks)
 		}
-		_ = cw.Write([]string{row.Code, row.StudentNo, row.StudentName, row.Session, row.CourseCode,
-			row.Status, final, grade, passed})
+		_ = cw.Write(csvSafe(row.Code, row.StudentNo, row.StudentName, row.Session, row.CourseCode,
+			row.Status, final, grade, passed))
 	}
 	cw.Flush()
 	s.audit(r, "RESULTS_EXPORTED", "result", "", map[string]any{"q": q.Get("q")})
+}
+
+// csvSafe stops spreadsheet apps running a cell as a formula: a value that
+// starts with = + - @ or a tab/CR is prefixed with a quote.
+func csvSafe(cells ...string) []string {
+	for i, c := range cells {
+		if c != "" && strings.ContainsRune("=+-@\t\r", rune(c[0])) {
+			cells[i] = "'" + c
+		}
+	}
+	return cells
 }
 
 func ftoa(f float64) string {

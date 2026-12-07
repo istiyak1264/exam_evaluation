@@ -77,7 +77,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- navigation: one line, scrolls if needed ---------- */
 
 .navbar { background: var(--green-dark); border-bottom: 1px solid #1d4a38; }
-.navbar .wrap { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.navbar .wrap { display: flex; flex-wrap: wrap; }
 .navbar .wrap::-webkit-scrollbar { height: 4px; }
 .navbar .wrap::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .4); }
 .navlink {
@@ -119,7 +119,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- content surfaces ---------- */
 
 .main { padding: 1.5rem 0 3rem; }
-.card { background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--green); box-shadow: 0 1px 2px rgba(19, 31, 26, .05); padding: 1.1rem 1.2rem; }
+.card { --card-px: 1.2rem; background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--green); box-shadow: 0 1px 2px rgba(19, 31, 26, .05); padding: 1.1rem var(--card-px); min-width: 0; }
 .card > h2 { border-bottom: 1px solid var(--line-soft); padding-bottom: .5rem; margin-bottom: .9rem; }
 .card > h2:not(:first-child) { margin-top: 1.2rem; }
 
@@ -170,8 +170,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- tables ---------- */
 
-.card:has(table) { overflow-x: auto; padding-left: 0; padding-right: 0; }
-.card:has(table) > h2, .card:has(table) > p.hint, .card:has(table) > .row { padding-left: 1.2rem; padding-right: 1.2rem; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; max-width: none; }
+.card .table-scroll { margin-left: calc(-1 * var(--card-px)); margin-right: calc(-1 * var(--card-px)); }
 table { width: 100%; border-collapse: collapse; font-size: .92rem; min-width: 620px; }
 thead th {
   text-align: left; padding: .6rem .9rem; font-size: .74rem; text-transform: uppercase; letter-spacing: .07em;
@@ -321,7 +321,7 @@ tbody tr:last-child td { border-bottom: 1px solid var(--line); }
 .footer h2 { color: #fff; font-size: .82rem; text-transform: uppercase; letter-spacing: .1em; margin-bottom: .5rem; }
 .footer p { color: #b9cec5; margin: 0; font-size: .85rem; }
 .footer a { color: #dbe9e3; }
-.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1.6rem; padding-bottom: 1.4rem; }
+.footer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; margin-bottom: 1.4rem; }
 .copyright { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-top: 1px solid rgba(255, 255, 255, .16); padding-top: .9rem; font-size: .78rem; color: #9db8ad; }
 
 /* ---------- responsive ---------- */
@@ -559,3 +559,57 @@ tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .score-big { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; color: var(--green-dark); }
 tr.is-selected td { background: var(--green-soft); }
 .field-wide { max-width: none; }
+
+.nowrap { white-space: nowrap; }
+
+/* =====================================================================
+   Responsive fixes: nothing wider than the screen, on any device.
+   ===================================================================== */
+
+/* fields and grid cells may shrink below their content (long <select> options) */
+.grid > *, .field, .stack > *, .detail-grid > * { min-width: 0; }
+.field input, .field select { min-width: 0; max-width: min(30rem, 100%); }
+.field-row .field input, .field-row .field select, .auth-card .field input { max-width: 100%; }
+img, iframe, video { max-width: 100%; }
+.prewrap, .answer-box, .summary-value, .note { overflow-wrap: anywhere; }
+
+/* PDFs: a direct link always, and on touch screens instead of the embedded viewer,
+   which mobile browsers do not render (blank on Android, first page only on iOS) */
+.pdf-open { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; font-size: .85rem; }
+.pdf-open-card { display: none; }
+@media (pointer: coarse) and (max-width: 1024px) {
+  .pdf-frame { display: none; }
+  .pdf-open-card { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; border: 1px dashed var(--line); background: #fcfbf8; padding: 1rem; }
+  .pdf-open.desk { display: none; }
+}
+
+@media (max-width: 640px) {
+  .card { --card-px: .9rem; }
+
+  /* phone menu: one swipeable line, faded at the edge so it reads as scrollable */
+  .navbar .wrap {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-right: 2.5rem;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+  .navbar .wrap::-webkit-scrollbar { display: none; }
+
+  /* inline form rows stack into full-width controls */
+  .row > input:not([type="checkbox"]):not([type="radio"]), .row > select, .row > textarea, .row > .picker { flex: 1 1 100%; min-width: 0; }
+  .picker { min-width: 0; }
+  .page-head > select { width: 100%; }
+
+  /* touch-sized controls */
+  .btn { min-height: 40px; }
+  .btn.sm { min-height: 34px; }
+  .field input, .field select { min-height: 42px; }
+
+  .masthead .wrap { gap: .7rem; padding-top: .8rem; padding-bottom: .8rem; }
+  .org-sub { font-size: .76rem; }
+  .who { gap: .4rem; }
+  .copyright { flex-direction: column; gap: .3rem; }
+}
+
+@media (max-width: 380px) {
+  .who-role { display: none; }
+}

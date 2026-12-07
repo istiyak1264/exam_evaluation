@@ -158,15 +158,31 @@ func (s *Store) SetUserActive(ctx context.Context, id string, active bool) error
 	if _, err := s.DB.ExecContext(ctx, `UPDATE users SET is_active = ? WHERE id = ?`, active, id); err != nil {
 		return mapErr(err)
 	}
-	_, err := s.UserByID(ctx, id)
-	return err
+	if _, err := s.UserByID(ctx, id); err != nil {
+		return err
+	}
+	if !active {
+		return s.RevokeAllRefresh(ctx, id)
+	}
+	return nil
 }
 
+// SetPassword replaces the password and ends every session of the account, so
+// a stolen refresh token stops working once the password is changed.
 func (s *Store) SetPassword(ctx context.Context, id, hash string) error {
 	if _, err := s.DB.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
 		return mapErr(err)
 	}
-	_, err := s.UserByID(ctx, id)
+	if _, err := s.UserByID(ctx, id); err != nil {
+		return err
+	}
+	return s.RevokeAllRefresh(ctx, id)
+}
+
+// RevokeAllRefresh ends every session of one account.
+func (s *Store) RevokeAllRefresh(ctx context.Context, userID string) error {
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE refresh_tokens SET revoked_at = NOW(6) WHERE user_id = ? AND revoked_at IS NULL`, userID)
 	return err
 }
 

@@ -50,8 +50,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	key := req.Email + "|" + s.clientIP(r)
-	if !s.Limiter.allow(key) {
+	ip := s.clientIP(r)
+	// Per account and address, and a looser cap per address so one password
+	// cannot be sprayed across many accounts.
+	if !s.Limiter.allow(req.Email+"|"+ip) || !s.Limiter.allowLimit("ip|"+ip, s.Limiter.limit*loginIPFactor) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts, wait a minute")
 		return
 	}
@@ -112,6 +114,11 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	// A stolen access token must not allow unlimited guessing of the password.
+	if !s.Limiter.allow("password|" + u.ID) {
+		writeErr(w, http.StatusTooManyRequests, "too many attempts, wait a minute")
+		return
+	}
 	row, err := s.DB.UserByEmail(r.Context(), u.Email)
 	if err != nil || !auth.CheckPassword(row.PasswordHash, req.Current) {
 		writeErr(w, http.StatusUnauthorized, "current password incorrect")
@@ -127,5 +134,6 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "PASSWORD_CHANGED", "user", u.ID, nil)
-	writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
+	// Every session was ended above; this one carries on with fresh tokens.
+	s.issue(r.Context(), w, u)
 }

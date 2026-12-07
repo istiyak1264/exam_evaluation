@@ -268,6 +268,11 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusConflict, "that student record already has an account")
 				return
 			}
+			if errors.Is(lerr, store.ErrAmbiguous) {
+				writeErr(w, http.StatusUnprocessableEntity,
+					"more than one student record matches; enter the full student ID and registration number")
+				return
+			}
 			writeErr(w, http.StatusUnprocessableEntity,
 				"no student record matches that student ID and registration number")
 			return

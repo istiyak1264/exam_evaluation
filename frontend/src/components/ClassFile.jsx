@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ErrorBox, Loading } from './ui'
+import { PdfView } from './PdfPanel'
 
 // ClassFile mints a short-lived URL for a question paper or answer script and
 // shows it: images inline, PDFs in the browser viewer.
@@ -27,9 +28,5 @@ export function ClassFile({ mint, type, title }) {
       </div>
     )
   }
-  return (
-    <div className="pdf-frame">
-      <iframe src={url} title={title} />
-    </div>
-  )
+  return <PdfView url={url} title={title} />
 }

@@ -81,7 +81,7 @@ export default function Search() {
 
       {rows && rows.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Code</th><th>Student</th><th>Session</th><th>Course</th><th>Stage</th><th>Final</th><th>Grade</th><th>Challenge</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -98,7 +98,7 @@ export default function Search() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="hint">{rows.length} result(s) · last resolved {when(rows[0]?.resolved_at)}</p>
         </div>
       )}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, money, whenBST } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Empty, Loading, Note, useFetch } from '../components/ui'
+import { Badge, Empty, Loading, Note, StudentError, useFetch } from '../components/ui'
 
 const blank = { course_id: '', title: '', total_marks: '20', due_at: '', instructions: '', question_text: '', model_answer: '' }
 
@@ -115,7 +115,7 @@ function TeacherView() {
       {tests.data && tests.data.tests.length === 0 && <Empty>No class tests yet.</Empty>}
       {tests.data && tests.data.tests.length > 0 && (
         <div className="card">
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Test</th><th>Course</th><th>Status</th><th>Due</th><th>Answers</th><th>Marked</th><th>Results</th><th /></tr></thead>
             <tbody>
               {tests.data.tests.map((t) => (
@@ -131,7 +131,7 @@ function TeacherView() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>
@@ -148,7 +148,7 @@ function StudentView() {
           <p>Tests set by your course teachers. Open one to read the question and submit your answer before it closes.</p>
         </div>
       </div>
-      {error && <Note kind="danger">{error}</Note>}
+      {error && <StudentError error={error} />}
       {loading && <Loading />}
       {data && data.tests.length === 0 && <Empty>No class tests for your courses yet.</Empty>}
       {data && data.tests.map((t) => {

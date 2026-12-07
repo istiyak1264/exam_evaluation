@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"os"
 	"strconv"
@@ -85,12 +87,22 @@ func Load() (*Config, error) {
 		if c.Env == "production" {
 			return nil, errors.New("JWT_SECRET must be at least 32 bytes in production")
 		}
-		c.JWTSecret = []byte("dev-only-insecure-secret-key-change-me-32b")
+		// A random per-process secret, never a fixed one: a secret known from
+		// the source code would let anyone sign an administrator's token.
+		c.JWTSecret = []byte(randomSecret())
 	}
 	if c.StorageDriver == "s3" && c.S3Bucket == "" {
 		return nil, errors.New("S3_BUCKET is required when STORAGE_DRIVER=s3")
 	}
 	return c, nil
+}
+
+func randomSecret() string {
+	b := make([]byte, 48)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 func atoi(s string, def int) int {

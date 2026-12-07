@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, money, when } from '../api'
 import { PdfPanel } from '../components/PdfPanel'
 import { Breadcrumbs, SummaryList } from '../components/gov'
-import { Badge, Empty, Grade, Loading, Note, useFetch } from '../components/ui'
+import { Badge, Empty, Grade, Loading, Note, StudentError, useFetch } from '../components/ui'
 
 export default function MyResults() {
   const { data, error, loading, reload } = useFetch(() => api.myResults(), [])
@@ -29,7 +29,7 @@ export default function MyResults() {
   }
 
   if (loading) return <Loading />
-  if (error) return <Note kind="danger">{error}</Note>
+  if (error) return <StudentError error={error} />
 
   return (
     <div className="stack">

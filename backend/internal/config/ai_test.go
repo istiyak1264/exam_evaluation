@@ -30,3 +30,20 @@ func TestResolveAI(t *testing.T) {
 		}
 	}
 }
+
+// Without JWT_SECRET, development must not fall back to a secret anyone can
+// read in the source code.
+func TestDevJWTSecretIsRandom(t *testing.T) {
+	t.Setenv("DATABASE_URL", "x")
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("APP_ENV", "development")
+	a, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := Load()
+	if len(a.JWTSecret) < 32 || string(a.JWTSecret) == string(b.JWTSecret) ||
+		string(a.JWTSecret) == "dev-only-insecure-secret-key-change-me-32b" {
+		t.Fatalf("development JWT secret is fixed or short: %q", a.JWTSecret)
+	}
+}

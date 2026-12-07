@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -121,6 +122,12 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 	body := io.MultiReader(bytes.NewReader(head), file)
 
 	code := strings.TrimSpace(r.FormValue("script_code"))
+	// The code becomes part of the storage path, so only a plain name is allowed.
+	if code != "" && !validScriptCode(code) {
+		writeErr(w, http.StatusUnprocessableEntity,
+			"script code may use only letters, digits, '-', '_' and '.' (at most 64 characters)")
+		return
+	}
 	if code == "" {
 		code, err = s.DB.NextScriptCode(r.Context(), course.Code)
 		if err != nil {
@@ -161,6 +168,12 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 		"code": sc.Code, "sha256": hex.EncodeToString(hasher.Sum(nil)), "bytes": counter.n,
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"script": sc, "script_code": sc.Code})
+}
+
+var scriptCodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func validScriptCode(code string) bool {
+	return scriptCodeRe.MatchString(code) && !strings.Contains(code, "..")
 }
 
 type countingWriter struct{ n int64 }

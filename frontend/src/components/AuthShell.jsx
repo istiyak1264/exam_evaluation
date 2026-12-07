@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { SkipLink } from './gov'
+import { DEPARTMENT, EXAM_OFFICE, UNIVERSITY } from '../institution'
 
 export function AuthShell({ title, children }) {
   return (
@@ -9,8 +10,8 @@ export function AuthShell({ title, children }) {
         <header className="auth-head">
           <img className="crest" src="/pust-logo.png" alt="" />
           <div className="auth-id">
-            <div className="org">University Examination Board</div>
-            <div className="org-sub">Office of the Controller of Examinations · পরীক্ষা নিয়ন্ত্রণ বিভাগ</div>
+            <div className="org">{UNIVERSITY.name}</div>
+            <div className="org-sub">{DEPARTMENT.name} · {EXAM_OFFICE.nameBn}</div>
           </div>
         </header>
 
