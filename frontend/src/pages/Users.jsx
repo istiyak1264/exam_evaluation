@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { api, when } from '../api'
 import { Empty, Loading, Note, useFetch } from '../components/ui'
-import { CSE_FACULTY } from '../institution'
 
 const ROLES = ['ADMIN', 'EVALUATOR', 'STUDENT']
 
@@ -56,22 +55,6 @@ export default function Users() {
       {error && <Note kind="danger">{error}</Note>}
 
       <form className="card grid" onSubmit={create}>
-        {form.role !== 'STUDENT' && (
-          <div className="field">
-            <label>CSE teacher (fills name and email)</label>
-            <select value="" onChange={(e) => {
-              const t = CSE_FACULTY.find((f) => f.email === e.target.value)
-              if (t) setForm({ ...form, full_name: t.name, email: t.email })
-            }}>
-              <option value="">Choose from the department…</option>
-              {CSE_FACULTY.map((f) => (
-                <option key={f.email} value={f.email} disabled={data?.users.some((u) => u.email === f.email)}>
-                  {f.name} — {f.title}{f.onLeave ? ' (study leave)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         <div className="field"><label>Full name</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
         <div className="field"><label>Email</label><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
         <div className="field">

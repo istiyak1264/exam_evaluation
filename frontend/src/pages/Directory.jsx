@@ -8,13 +8,39 @@ function People({ rows, contact = true }) {
         {rows.map((p) => (
           <tr key={p.name + p.title}>
             <td>{p.name}</td>
-            <td>{p.title}{p.onLeave && <> <span className="badge warn">on study leave</span></>}</td>
+            <td>{p.title}</td>
             {contact && <td className="mono">{p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : '—'}</td>}
             {contact && <td className="mono nowrap">{p.phone ?? '—'}</td>}
           </tr>
         ))}
       </tbody>
     </table></div>
+  )
+}
+
+function Teacher({ t }) {
+  return (
+    <article className="teacher">
+      <header>
+        <h3>{t.name}</h3>
+        <div className="teacher-title">{t.title}</div>
+        {t.roles?.map((r) => <div className="teacher-role" key={r}>{r}</div>)}
+      </header>
+      <a className="teacher-mail" href={`mailto:${t.email}`}>{t.email}</a>
+      {t.education?.length > 0 && (
+        <div>
+          <div className="teacher-label">Education</div>
+          <ul className="teacher-edu">{t.education.map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+      {t.research?.length > 0 && (
+        <div>
+          <div className="teacher-label">Research interests</div>
+          <ul className="tags">{t.research.map((r) => <li key={r}>{r}</li>)}</ul>
+        </div>
+      )}
+      {t.profile && <a className="teacher-link" href={t.profile} target="_blank" rel="noreferrer">Full profile and publications on pust.ac.bd</a>}
+    </article>
   )
 }
 
@@ -33,7 +59,9 @@ export default function Directory() {
         <p className="hint">
           Chairman: {DEPARTMENT.chairman} · <a href={`mailto:${DEPARTMENT.email}`}>{DEPARTMENT.email}</a> · {DEPARTMENT.phone}
         </p>
-        <People rows={CSE_FACULTY} />
+        <div className="teacher-grid">
+          {CSE_FACULTY.filter((t) => !t.onLeave).map((t) => <Teacher key={t.email} t={t} />)}
+        </div>
       </section>
 
       <section className="card">

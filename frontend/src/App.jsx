@@ -46,8 +46,8 @@ const links = [
   { to: '/class-tests', label: 'Class tests', roles: ['ADMIN', 'EVALUATOR', 'STUDENT'] },
   { to: '/admin/users', label: 'People', roles: ['ADMIN'] },
   { to: '/admin/catalog', label: 'Sessions & courses', roles: ['ADMIN'] },
-  { to: '/admin/audit', label: 'Audit trail', roles: ['ADMIN'] },
   { to: '/directory', label: 'Directory', roles: ['ADMIN', 'EVALUATOR', 'STUDENT'] },
+  { to: '/admin/audit', label: 'Audit trail', roles: ['ADMIN'] },
 ]
 
 function Layout({ children }) {

@@ -1,5 +1,4 @@
-// Institution details shown across the portal (masthead, footer, directory,
-// the People screen's faculty picker). Source: https://pust.ac.bd, read 2026-12-07.
+// Institution details shown across the portal (masthead, footer, directory). Source: https://pust.ac.bd, read 2026-12-07.
 // Only office contacts are listed; personal phones and addresses are left out.
 // Update this file when an office holder changes.
 
@@ -49,19 +48,71 @@ export const DEPARTMENT = {
   chairman: 'Dr. Md. Abdur Rahim',
 }
 
-// CSE teachers, in the department's own order. onLeave: on study leave.
+// CSE teachers, in the department's own order, from each teacher's profile page
+// on pust.ac.bd (read 2026-12-07). onLeave: on study leave; the directory lists
+// only teachers who are not on leave. Personal phones and emails are left out.
+const PROFILE = 'https://pust.ac.bd/academic/departments/dept_teachers/dept_teachers_profile/'
+
 export const CSE_FACULTY = [
-  { name: 'Dr. Md. Abdur Rahim', title: 'Professor & Chairman', email: 'rahim@pust.ac.bd' },
-  { name: 'Md. Shafiul Azam', title: 'Associate Professor', email: 'msacse@pust.ac.bd' },
-  { name: 'S. M. Hasan Sazzad Iqbal', title: 'Associate Professor', email: 'sazzad@pust.ac.bd' },
-  { name: 'Dr. Md. Toukir Ahmed', title: 'Associate Professor', email: 'toukir@pust.ac.bd' },
-  { name: 'Dr. Md. Khaled Ben Islam', title: 'Associate Professor', email: 'khaled@pust.ac.bd' },
+  {
+    name: 'Dr. Md. Abdur Rahim', title: 'Professor', email: 'rahim@pust.ac.bd', profile: PROFILE + '100009',
+    roles: ['Chairman, Dept. of CSE (since Nov 2020)', 'Director, ICT Cell (since Nov 2022)'],
+    education: [
+      'Ph.D. in Computer Science and Engineering, The University of Aizu, Japan (2020)',
+      'M.Sc. in CSE, University of Rajshahi (2009)',
+      'B.Sc. (Hons.) in CSE, University of Rajshahi (2008)',
+    ],
+    research: ['Machine Learning', 'Computer Vision and Image Processing', 'Pattern Recognition', 'Human-Computer Interaction'],
+  },
+  {
+    name: 'Md. Shafiul Azam', title: 'Associate Professor', email: 'msacse@pust.ac.bd', profile: PROFILE + '100003',
+    education: ['M.Sc. in CSE, University of Rajshahi', 'B.Sc. (Hons.) in CSE, University of Rajshahi'],
+    research: ['Machine Learning', 'Computer Vision and Image Processing', 'Pattern Recognition'],
+  },
+  {
+    name: 'S. M. Hasan Sazzad Iqbal', title: 'Associate Professor', email: 'sazzad@pust.ac.bd', profile: PROFILE + '100002',
+    education: [
+      'M.Sc. in Information and Communication Engineering, University of Rajshahi',
+      'B.Sc. (Hons.) in Information and Communication Engineering, University of Rajshahi',
+    ],
+    research: [],
+  },
+  {
+    name: 'Dr. Md. Toukir Ahmed', title: 'Associate Professor', email: 'toukir@pust.ac.bd', profile: PROFILE + '100016',
+    roles: ['Additional Director, Research and Technology Transfer Cell (RTTC)'],
+    education: [
+      'Ph.D. (Data Science & Engineering concentration), University of Illinois Urbana-Champaign, USA',
+      'B.Sc. Engg. in CSE, BUET',
+    ],
+    research: ['Computer Vision', 'Artificial Intelligence', 'Machine Learning', 'Spectroscopy & Hyperspectral Imaging', 'Spectroscopic Software Design', 'Image Reconstruction', 'Remote Sensing', 'NLP & LLM', 'Bioinformatics'],
+  },
+  {
+    name: 'Dr. Md. Khaled Ben Islam', title: 'Associate Professor', email: 'khaled@pust.ac.bd', profile: PROFILE + '100010',
+    education: ['Ph.D., Griffith University, Australia', 'M.Sc. in CSE, RUET', 'B.Sc. in CSE, RUET'],
+    research: ['IoT', 'Cyber Security', 'Artificial Intelligence', 'Environmental Monitoring', 'Bioinformatics'],
+  },
   { name: 'Md. Mursalin', title: 'Assistant Professor', email: 'mursalin@pust.ac.bd', onLeave: true },
   { name: 'Md. Kislu Noman', title: 'Assistant Professor', email: 'noman@pust.ac.bd', onLeave: true },
   { name: 'Md. Mahmudul Hasan', title: 'Assistant Professor', email: 'mahmudul.cse@pust.ac.bd', onLeave: true },
-  { name: 'Dr. Md. Niaz Imtiaz', title: 'Assistant Professor', email: 'niaz.cse@pust.ac.bd' },
-  { name: 'Nitun Kumar Podder', title: 'Assistant Professor', email: 'nitun@pust.ac.bd' },
-  { name: 'Nakib Aman', title: 'Assistant Professor', email: 'nakib.cse@pust.ac.bd' },
+  {
+    name: 'Dr. Md. Niaz Imtiaz', title: 'Assistant Professor', email: 'niaz.cse@pust.ac.bd', profile: PROFILE + '100012',
+    education: [
+      'Ph.D. in Electrical and Computer Engineering, Toronto Metropolitan University, Canada',
+      'M.Sc. Engg. in CSE, PUST',
+      'B.Sc. Engg. in CSE, BUET',
+    ],
+    research: ['Generative AI', 'Computer Vision', 'Physiological Signal Processing', 'AI in Healthcare', 'Domain Adaptation', 'Explainable AI', 'Hyperspectral Imaging', 'Machine Learning', 'Natural Language Processing', 'Deep Learning', 'Time Series Data Analysis'],
+  },
+  {
+    name: 'Nitun Kumar Podder', title: 'Assistant Professor', email: 'nitun@pust.ac.bd', profile: PROFILE + '100214',
+    education: ['M.Sc. Engg. in CSE, KUET', 'B.Sc. Engg. in CSE, PUST'],
+    research: ['Health Informatics', 'Deep Learning', 'Machine Learning', 'Computational Biology', 'Bioinformatics'],
+  },
+  {
+    name: 'Nakib Aman', title: 'Assistant Professor', email: 'nakib.cse@pust.ac.bd', profile: PROFILE + '100228',
+    education: ['Ph.D. in CSE, RUET (ongoing)', 'M.Sc. Engg. in CSE, RUET (2020)', 'B.Sc. Engg. in CSE, PUST (2015)'],
+    research: ['Augmented Reality', 'Parallel Processing', 'Internet of Things (IoT)', 'Deep Learning', 'Machine Learning', 'Computer Vision', 'Biometrics'],
+  },
 ]
 
 export const CSE_STAFF = [

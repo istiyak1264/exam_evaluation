@@ -613,3 +613,24 @@ img, iframe, video { max-width: 100%; }
 @media (max-width: 380px) {
   .who-role { display: none; }
 }
+
+/* ---------- directory: teacher profile cards ---------- */
+.teacher-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .4rem; }
+.teacher {
+  display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem;
+  border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: var(--radius); background: #fcfbf8;
+}
+.teacher h3 { margin: 0; font-size: 1.05rem; }
+.teacher-title { font-weight: 600; color: var(--green); font-size: .9rem; }
+.teacher-role { font-size: .82rem; color: var(--ink-soft); }
+.teacher-mail { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; }
+.teacher-label { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: .3rem; }
+.teacher-edu { margin: 0; padding-left: 1.1rem; font-size: .86rem; display: grid; gap: .2rem; }
+.tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.tags li { font-size: .76rem; padding: .15rem .5rem; border: 1px solid #cfe3d8; background: var(--green-soft); color: var(--green-dark); border-radius: 999px; }
+.teacher-link { margin-top: auto; font-size: .84rem; }
+
+@media (max-width: 760px) {
+  .teacher-grid { grid-template-columns: 1fr; }
+  .teacher { padding: .9rem; }
+}
