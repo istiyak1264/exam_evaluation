@@ -223,6 +223,12 @@ tbody tr:last-child td { border-bottom: 1px solid var(--line); }
   padding: 0 1.2rem 2.5rem;
 }
 .auth-sheet { max-width: 480px; width: 100%; }
+/* Desktop sign-in is drawn at 90%: at 100% browser zoom it looks as it did at
+   90%, which fits a laptop screen. The height is scaled back up so the page
+   still fills the window. Phones keep full size (16px inputs stop iOS zoom). */
+@media (min-width: 821px) {
+  .auth-page { zoom: .9; min-height: calc(100vh / .9); }
+}
 .auth-page::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 5px; background: var(--green-dark); border-bottom: 1px solid var(--flag); z-index: 2; }
 
 .auth-head { display: flex; align-items: center; gap: .8rem; padding: 1.5rem 0 1rem; }
