@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPickModel(t *testing.T) {
@@ -193,5 +194,53 @@ func TestGradeFallsBackFromUnusableModel(t *testing.T) {
 	fixed := NewOpenAICompat(srv.URL, "k", "gemini-flash-latest")
 	if _, err := fixed.Grade(context.Background(), Input{TotalMarks: 5, AnswerText: "x"}); err == nil {
 		t.Fatal("fixed model should fail, not fall back")
+	}
+}
+
+func init() {
+	// Retries in tests do not wait.
+	sleep = func(context.Context, time.Duration) error { return nil }
+}
+
+// A busy model (503 "high demand") is retried, then the marking moves on to
+// another model of the same service, preferring the lite alias.
+func TestGradeRetriesBusyModelThenFallsBack(t *testing.T) {
+	var models []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/models" {
+			_, _ = io.WriteString(w, `{"data":[{"id":"models/gemini-flash-latest"},{"id":"models/gemini-flash-lite-latest"},{"id":"models/gemini-3-flash"}]}`)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		m := body["model"].(string)
+		models = append(models, m)
+		if m == "gemini-flash-latest" {
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, `[{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}]`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"score\":3,\"feedback\":\"ok\",\"needs_human_review\":false,\"review_reason\":\"\"}"}}]}`)
+	}))
+	defer srv.Close()
+	g := NewOpenAICompat(srv.URL, "k", "")
+	r, err := g.Grade(context.Background(), Input{TotalMarks: 5, AnswerText: "x"})
+	if err != nil || r.Score != 3 || r.Model != "gemini-flash-lite-latest" {
+		t.Fatalf("%+v %v (tried %v)", r, err, models)
+	}
+	if want := []string{"gemini-flash-latest", "gemini-flash-latest", "gemini-flash-lite-latest"}; strings.Join(models, ",") != strings.Join(want, ",") {
+		t.Fatalf("tried %v, want %v", models, want)
+	}
+	// The busy model stays the first choice: busy is not broken.
+	if g.Model() != "gemini-flash-latest" {
+		t.Fatalf("model: %s", g.Model())
+	}
+
+	// With a fixed model that stays busy, the error says so plainly.
+	models = nil
+	fixed := NewOpenAICompat(srv.URL, "k", "gemini-flash-latest")
+	_, err = fixed.Grade(context.Background(), Input{TotalMarks: 5, AnswerText: "x"})
+	if err == nil || !strings.Contains(err.Error(), "busy") || len(models) != triesPerModel {
+		t.Fatalf("fixed busy: %v (tried %v)", err, models)
 	}
 }

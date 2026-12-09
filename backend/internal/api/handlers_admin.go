@@ -199,6 +199,10 @@ func (s *Server) handleCreateCourse(w http.ResponseWriter, r *http.Request) {
 		instr = &req.InstructorID
 	}
 	m, err := s.DB.CreateCourse(r.Context(), req.CatalogID, req.SessionID, instr)
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, publicDetail(err, store.ErrConflict, "that course is already in this session"))
+		return
+	}
 	if err != nil {
 		mapStoreErr(w, err)
 		return

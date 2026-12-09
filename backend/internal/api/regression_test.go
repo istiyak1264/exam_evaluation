@@ -7,23 +7,6 @@ import (
 	"github.com/istiyak/exam-evaluation/internal/auth"
 )
 
-func TestPageCounterAcrossChunks(t *testing.T) {
-	doc := "%PDF-1.7\n<< /Type /Pages /Count 3 >>\n<< /Type /Page >>\n<< /Type/Page >>\n<< /Type /Page /Parent 2 0 R >>\n%%EOF"
-	for _, size := range []int{1, 3, 7, 16, len(doc)} {
-		p := &pageCounter{}
-		for i := 0; i < len(doc); i += size {
-			end := i + size
-			if end > len(doc) {
-				end = len(doc)
-			}
-			_, _ = p.Write([]byte(doc[i:end]))
-		}
-		if got := p.count(); got != 3 {
-			t.Fatalf("chunk %d: %d pages, want 3", size, got)
-		}
-	}
-}
-
 // Regression tests for blind marking, appointments and account management.
 func TestBlindingAndAccountFixes(t *testing.T) {
 	h := newHarness(t)

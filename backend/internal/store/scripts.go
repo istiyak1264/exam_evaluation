@@ -19,17 +19,22 @@ const maxCodeRetries = 6
 // NextScriptCode produces the cover-sheet code, e.g. CSC301-26-0007.
 // The sequence is per course and year so codes leak no cross-course ordering.
 func (s *Store) NextScriptCode(ctx context.Context, courseCode string) (string, error) {
-	var n int
+	prefix := strings.ToUpper(strings.ReplaceAll(courseCode, " ", ""))
+	yy := time.Now().Format("06")
+	stem := fmt.Sprintf("%s-%s-", prefix, yy)
+	// Continue after the highest number in use, not after the count: a typed
+	// code or a deleted script leaves gaps the count would run into.
+	var last sql.NullInt64
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT COUNT(*) + 1 FROM scripts sc JOIN courses c ON c.id = sc.course_id
-		WHERE c.code = ? AND YEAR(sc.registered_at) = YEAR(NOW())`, courseCode).Scan(&n)
+		SELECT MAX(CAST(SUBSTRING(script_code, ?) AS UNSIGNED)) FROM scripts
+		WHERE script_code LIKE CONCAT(?, '%') AND SUBSTRING(script_code, ?) REGEXP '^[0-9]+$'`,
+		len(stem)+1, stem, len(stem)+1).Scan(&last)
 	if err != nil {
 		return "", err
 	}
-	prefix := strings.ToUpper(strings.ReplaceAll(courseCode, " ", ""))
-	yy := time.Now().Format("06")
+	n := int(last.Int64) + 1
 	for i := 0; i < maxCodeRetries; i++ {
-		code := fmt.Sprintf("%s-%s-%04d", prefix, yy, n+i)
+		code := fmt.Sprintf("%s%04d", stem, n+i)
 		var taken int
 		if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM scripts WHERE script_code = ?`, code).Scan(&taken); err != nil {
 			return "", err
@@ -41,14 +46,34 @@ func (s *Store) NextScriptCode(ctx context.Context, courseCode string) (string, 
 	return "", ErrConflict
 }
 
-// ScriptTaken reports whether a script already uses this code, or this
-// student already has a script for this course.
-func (s *Store) ScriptTaken(ctx context.Context, code, courseID, studentID string) (bool, error) {
-	var n int
+// ScriptConflict says why a new script cannot be registered: the code is in
+// use by another script, or this student already has a script for this
+// course. It returns "" when neither is so. A student may have one script in
+// each of their courses.
+func (s *Store) ScriptConflict(ctx context.Context, code, courseID, studentID string) (string, error) {
+	var otherCourse, otherStudent string
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM scripts WHERE script_code = ? OR (course_id = ? AND student_id = ?)`,
-		code, courseID, studentID).Scan(&n)
-	return n > 0, err
+		SELECT c.code, st.student_no FROM scripts sc
+		JOIN courses c ON c.id = sc.course_id JOIN students st ON st.id = sc.student_id
+		WHERE sc.script_code = ?`, code).Scan(&otherCourse, &otherStudent)
+	if err == nil {
+		return fmt.Sprintf("cover-sheet code %s is already used by another script (%s, student %s); "+
+			"each script needs its own code, so leave the code blank to generate one", code, otherCourse, otherStudent), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	var existing, course string
+	err = s.DB.QueryRowContext(ctx, `
+		SELECT sc.script_code, c.code FROM scripts sc JOIN courses c ON c.id = sc.course_id
+		WHERE sc.course_id = ? AND sc.student_id = ?`, courseID, studentID).Scan(&existing, &course)
+	if err == nil {
+		return fmt.Sprintf("this student already has a script for %s (code %s); pick another course to register their next script", course, existing), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	return "", nil
 }
 
 type NewScript struct {

@@ -27,6 +27,9 @@ type CatalogCourse struct {
 	Credit   float64 `json:"credit"`
 	Term     string  `json:"term"`
 	Category string  `json:"category"`
+	// Placeholder marks an optional slot ("OPTIONAL-I"): it names where an
+	// elective goes in the syllabus and cannot itself be added to a session.
+	Placeholder bool `json:"placeholder"`
 }
 
 type Student struct {

@@ -5,9 +5,14 @@ import { Empty, Loading, useFetch } from '../components/ui'
 import { toast } from '../components/toast'
 import { ask } from '../i18n'
 
+// isSlot: an optional slot ("OPTIONAL-I") names where an elective goes in the
+// syllabus; it is not a course and cannot be added to a session.
+const isSlot = (c) => c.placeholder || /^OPTIONAL-/i.test(c.code)
+
 // CoursePicker is a syllabus dropdown: terms list their courses, and the two
-// optional slots stay collapsed behind an arrow until clicked.
-function CoursePicker({ courses, value, onChange }) {
+// optional slots stay collapsed behind an arrow until clicked. Courses already
+// in the chosen session (taken, by code) and the slot placeholders are left out.
+function CoursePicker({ courses: all, taken, value, onChange }) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState({})
   const box = useRef(null)
@@ -19,6 +24,8 @@ function CoursePicker({ courses, value, onChange }) {
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
   }, [])
+
+  const courses = useMemo(() => all.filter((c) => !isSlot(c) && !taken.has(c.code)), [all, taken])
 
   const terms = useMemo(() => {
     const out = new Map()
@@ -75,6 +82,7 @@ function CoursePicker({ courses, value, onChange }) {
       </button>
       {open && (
         <div className="picker-panel" role="listbox">
+          {terms.length === 0 && <div className="picker-term-head">Every course in the curriculum is already in this session.</div>}
           {terms.map(([term, list]) => (
             <div key={term} className="picker-term">
               <div className="picker-term-head">{term}</div>
@@ -105,6 +113,11 @@ export default function Catalog() {
   const [stuForm, setStuForm] = useState({ student_no: '', registration_no: '', full_name: '', email: '' })
 
   const picked = catalog.data?.courses.find((c) => c.id === catalogId)
+  // Codes already in the chosen session: the picker does not offer them again.
+  const taken = useMemo(
+    () => new Set(sessionId ? (courses.data?.courses ?? []).map((c) => c.code) : []),
+    [sessionId, courses.data],
+  )
   // A portal account can belong to one student record only.
   const linkedIds = new Set((students.data?.students ?? []).map((s) => s.user_id).filter(Boolean))
   const unlinkedPortalUsers = (portalUsers.data?.users ?? []).filter((u) => !linkedIds.has(u.id))
@@ -158,7 +171,7 @@ export default function Catalog() {
           <h1>Sessions, courses & students</h1>
           <p>Master data. A script can only be registered against an existing course and student.</p>
         </div>
-        <select value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+        <select value={sessionId} onChange={(e) => { setSessionId(e.target.value); setCatalogId('') }}>
           <option value="">All sessions</option>
           {sessions.data?.sessions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
@@ -199,7 +212,7 @@ export default function Catalog() {
           if (!catalogId) { toast.fail('Pick a course from the curriculum.'); return }
           void run(async () => { await api.createCourse({ catalog_id: catalogId, session_id: sessionId }); setCatalogId('') }, 'Course added.')
         }}>
-          <CoursePicker courses={catalog.data?.courses ?? []} value={catalogId} onChange={setCatalogId} />
+          <CoursePicker courses={catalog.data?.courses ?? []} taken={taken} value={catalogId} onChange={setCatalogId} />
           {picked && <span className="badge info">credit {picked.credit}</span>}
           <button className="btn primary" disabled={!picked}>Add course</button>
         </form>
@@ -245,7 +258,7 @@ export default function Catalog() {
                   {list.map((c) => (
                     <tr key={c.id}>
                       <td className="mono">{c.code}</td>
-                      <td>{c.title}{c.category !== 'CORE' && <span className="hint"> · optional</span>}</td>
+                      <td>{c.title}{isSlot(c) ? <span className="hint"> · choose one course below</span> : c.category !== 'CORE' && <span className="hint"> · optional</span>}</td>
                       <td className="mono">{c.credit}</td>
                     </tr>
                   ))}

@@ -18,6 +18,9 @@ export default function RegisterScript() {
   const [done, setDone] = useState(null)
   // bumped after a registration so the file input is emptied too
   const [fileKey, setFileKey] = useState(0)
+  // student id → cover code of the script they already have for the chosen
+  // course. A student has one script per course, and one in each course.
+  const [registered, setRegistered] = useState(new Map())
 
   useEffect(() => {
     api.sessions().then((r) => {
@@ -35,6 +38,15 @@ export default function RegisterScript() {
   }, [sessionId])
 
   useEffect(() => {
+    if (!courseId) { setRegistered(new Map()); return }
+    let alive = true
+    api.scripts({ course_id: courseId, limit: 500 })
+      .then((r) => { if (alive) setRegistered(new Map(r.scripts.map((sc) => [sc.student_id, sc.script_code]))) })
+      .catch(() => { if (alive) setRegistered(new Map()) })
+    return () => { alive = false }
+  }, [courseId, done])
+
+  useEffect(() => {
     const t = setTimeout(() => {
       api.students(term, sessionId).then((r) => setStudents(r.students.slice(0, 25))).catch(() => setStudents([]))
     }, 220)
@@ -46,6 +58,10 @@ export default function RegisterScript() {
     setError(null)
     if (!courseId) { setError('Choose the course this script belongs to.'); return }
     if (!studentId) { setError('Choose the student who wrote this script.'); return }
+    if (registered.has(studentId)) {
+      setError(`This student already has a script for this course (code ${registered.get(studentId)}). Pick another course to register their next script.`)
+      return
+    }
     if (!file) { setError('Attach the scanned PDF, with the student identity already removed.'); return }
     const form = new FormData()
     form.append('course_id', courseId)
@@ -102,7 +118,7 @@ export default function RegisterScript() {
           </div>
           <div className="field">
             <label>Course</label>
-            <select value={courseId} onChange={(e) => setCourseId(e.target.value)} disabled={courses.length === 0}>
+            <select value={courseId} onChange={(e) => { setCourseId(e.target.value); setError(null) }} disabled={courses.length === 0}>
               <option value="">{courses.length === 0 ? 'No courses in this session' : 'Select a course…'}</option>
               {courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
             </select>
@@ -118,7 +134,10 @@ export default function RegisterScript() {
           <select value={studentId} onChange={(e) => setStudentId(e.target.value)} size={5}>
             <option value="" disabled>Pick a student from the list</option>
             {students.map((s) => (
-              <option key={s.id} value={s.id}>{s.full_name} — {s.student_no}{s.session ? ` (${s.session})` : ''}</option>
+              <option key={s.id} value={s.id} disabled={registered.has(s.id)}>
+                {s.full_name} — {s.student_no}{s.session ? ` (${s.session})` : ''}
+                {registered.has(s.id) ? ` · already registered for this course (${registered.get(s.id)})` : ''}
+              </option>
             ))}
           </select>
           {students.length === 0 && (
@@ -131,7 +150,7 @@ export default function RegisterScript() {
           <div className="field">
             <label htmlFor="pdf">PDF scan</label>
             <input key={fileKey} id="pdf" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            <span className="hint">Max 25 MB. Header is validated as %PDF-.</span>
+            <span className="hint">Exactly 5 pages, max 25 MB. The coded cover page is added in front automatically.</span>
           </div>
           <div className="field">
             <label htmlFor="code">Cover-sheet code (optional)</label>
@@ -142,7 +161,7 @@ export default function RegisterScript() {
 
         <div className="row">
           <button className="btn primary" disabled={busy}>{busy ? 'Uploading…' : 'Register script'}</button>
-          <span className="hint">One script per student per course.</span>
+          <span className="hint">One script per student in each course: a student in several courses gets one script for each.</span>
         </div>
       </form>
     </div>

@@ -40,6 +40,7 @@ type OpenAICompat struct {
 	// next candidate instead of failing every marking.
 	auto bool
 	bad  map[string]bool
+	ids  []string // the service's model list, once fetched
 }
 
 // NewOpenAICompat builds a grader. model may be empty: the first marking
@@ -74,9 +75,13 @@ func (o *OpenAICompat) ChooseModel(ctx context.Context) (string, error) {
 	if o.model != "" {
 		return o.model, nil
 	}
-	ids, err := o.listModels(ctx)
-	if err != nil {
-		return "", err
+	ids := o.ids
+	if ids == nil {
+		var err error
+		if ids, err = o.listModels(ctx); err != nil {
+			return "", err
+		}
+		o.ids = ids
 	}
 	m := pickModelExcept(ids, o.bad)
 	if m == "" {
@@ -224,28 +229,172 @@ func (o *OpenAICompat) attachmentPart(a *Attachment) (map[string]any, error) {
 
 func text(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
 
+// Retry policy for one marking. A busy service (Gemini's free tier often
+// answers 503 "high demand") is retried with backoff; in auto mode the
+// marking then moves on to other suitable models of the same service.
+var (
+	attemptTimeout = 2 * time.Minute
+	triesPerModel  = 2
+	maxFallbacks   = 3
+	retryBackoff   = []time.Duration{3 * time.Second, 8 * time.Second, 15 * time.Second}
+	sleep          = sleepCtx
+)
+
 // Grade marks one answer.
 func (o *OpenAICompat) Grade(ctx context.Context, in Input) (*Result, error) {
-	for attempt := 0; ; attempt++ {
-		r, model, err := o.grade(ctx, in)
-		if err != nil && attempt < 3 && modelUnusable(err) && o.dropModel(model) {
-			continue
+	primary, err := o.ChooseModel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	candidates := []string{primary}
+	fallbacksAdded := false
+	var lastErr error
+	wait := 0
+	for i := 0; i < len(candidates); i++ {
+		model := candidates[i]
+		for try := 0; try < triesPerModel; try++ {
+			if lastErr != nil {
+				if err := sleep(ctx, retryBackoff[min(wait, len(retryBackoff)-1)]); err != nil {
+					return nil, lastErr
+				}
+				wait++
+			}
+			actx, cancel := context.WithTimeout(ctx, attemptTimeout)
+			r, err := o.grade(actx, in, model)
+			cancel()
+			if err == nil {
+				o.keepModel(model)
+				return r, nil
+			}
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			lastErr = err
+			if modelUnusable(err) {
+				o.dropModel(model)
+				break // no point retrying this model
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				break // too slow right now: move on to another model
+			}
+			if !transient(err) {
+				return nil, err
+			}
 		}
-		return r, err
+		// This model is busy or unusable: in auto mode try others.
+		if !fallbacksAdded && o.auto {
+			fallbacksAdded = true
+			candidates = append(candidates, o.fallbackModels(ctx, candidates)...)
+		}
+	}
+	return nil, lastErr
+}
+
+// keepModel makes a fallback that worked the model in use, when the one
+// chosen before it was found unusable.
+func (o *OpenAICompat) keepModel(model string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.auto && o.model == "" {
+		o.model = model
 	}
 }
 
-func (o *OpenAICompat) grade(ctx context.Context, in Input) (*Result, string, error) {
-	model, err := o.ChooseModel(ctx)
-	if err != nil {
-		return nil, model, err
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
 	}
+}
 
+// transient reports a failure that may pass on a retry: the service is busy
+// or down for a moment, the connection failed, or one attempt took too long.
+// A spent quota or a rejected key is not transient.
+func transient(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var ne *netError
+	if errors.As(err, &ne) {
+		return true
+	}
+	var se *serviceError
+	if !errors.As(err, &se) {
+		return errors.Is(err, errUnreadable)
+	}
+	switch se.status {
+	case 500, 502, 503, 504, 529:
+		return true
+	case 429:
+		return !noFreeTier(se.body) && !strings.Contains(se.body, "insufficient_quota") &&
+			!strings.Contains(se.body, "credit")
+	}
+	return false
+}
+
+// fallbackModels lists other models of the same service worth trying when
+// the chosen one is busy: Google's "lite" alias first (it has its own
+// capacity), then the next best by the usual preference.
+func (o *OpenAICompat) fallbackModels(ctx context.Context, have []string) []string {
+	ids, err := o.modelIDs(ctx)
+	if err != nil {
+		return nil
+	}
+	o.mu.Lock()
+	exclude := map[string]bool{}
+	for k := range o.bad {
+		exclude[k] = true
+	}
+	o.mu.Unlock()
+	for _, m := range have {
+		exclude[m] = true
+	}
+	var out []string
+	for _, id := range ids {
+		if id == "gemini-flash-lite-latest" && !exclude[id] {
+			out = append(out, id)
+			exclude[id] = true
+		}
+	}
+	for len(out) < maxFallbacks {
+		m := pickModelExcept(ids, exclude)
+		if m == "" {
+			break
+		}
+		out = append(out, m)
+		exclude[m] = true
+	}
+	return out
+}
+
+// modelIDs returns the service's model list, fetched once.
+func (o *OpenAICompat) modelIDs(ctx context.Context) ([]string, error) {
+	o.mu.Lock()
+	ids := o.ids
+	o.mu.Unlock()
+	if ids != nil {
+		return ids, nil
+	}
+	ids, err := o.listModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	o.mu.Lock()
+	o.ids = ids
+	o.mu.Unlock()
+	return ids, nil
+}
+
+func (o *OpenAICompat) grade(ctx context.Context, in Input, model string) (*Result, error) {
 	var parts []map[string]any
 	if in.QuestionFile != nil {
 		p, err := o.attachmentPart(in.QuestionFile)
 		if err != nil {
-			return nil, model, err
+			return nil, err
 		}
 		parts = append(parts, p, text("The attachment above is the question paper."))
 	}
@@ -253,7 +402,7 @@ func (o *OpenAICompat) grade(ctx context.Context, in Input) (*Result, string, er
 	if in.AnswerFile != nil {
 		p, err := o.attachmentPart(in.AnswerFile)
 		if err != nil {
-			return nil, model, err
+			return nil, err
 		}
 		parts = append(parts, p, text("The attachment above is the student's answer script."))
 	}
@@ -286,13 +435,13 @@ func (o *OpenAICompat) grade(ctx context.Context, in Input) (*Result, string, er
 		content, err = o.complete(ctx, body)
 	}
 	if err != nil {
-		return nil, model, err
+		return nil, err
 	}
 	out, err := parseResult(content)
 	if err != nil {
-		return nil, model, err
+		return nil, err
 	}
-	return finish(out, in.TotalMarks, model), model, nil
+	return finish(out, in.TotalMarks, model), nil
 }
 
 func mentionsFormat(body string) bool {
@@ -313,7 +462,10 @@ func (o *OpenAICompat) complete(ctx context.Context, body map[string]any) (strin
 	o.auth(req)
 	resp, err := o.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("could not reach the AI service: %w", err)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", &netError{err}
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
@@ -330,7 +482,7 @@ func (o *OpenAICompat) complete(ctx context.Context, body map[string]any) (strin
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(respBody, &cc); err != nil || len(cc.Choices) == 0 {
-		return "", errors.New("the AI returned an unreadable response")
+		return "", errUnreadable
 	}
 	ch := cc.Choices[0]
 	if ch.Message.Refusal != "" {
@@ -358,6 +510,16 @@ func messageText(raw json.RawMessage) string {
 	}
 	return b.String()
 }
+
+// errUnreadable: the service answered 200 with something that is not a
+// chat completion, which a busy service sometimes does; worth a retry.
+var errUnreadable = errors.New("the AI returned an unreadable response")
+
+// netError is a failed connection to the AI service.
+type netError struct{ err error }
+
+func (e *netError) Error() string { return "could not reach the AI service: " + e.err.Error() }
+func (e *netError) Unwrap() error { return e.err }
 
 type serviceError struct {
 	status int
@@ -400,6 +562,9 @@ func statusError(status int, body []byte) error {
 		e.msg = "the AI model was not found; check AI_MODEL"
 	case 413:
 		e.msg = "the files are too large for the AI to read"
+	case 500, 502, 503, 504, 529:
+		e.msg = fmt.Sprintf("the AI service is busy or briefly unavailable (error %d: %s); try again in a few minutes",
+			status, strings.TrimSpace(detail))
 	case 429:
 		if noFreeTier(string(body)) {
 			e.msg = "this AI model is not available on the key's free tier; set AI_MODEL (e.g. gemini-flash-latest) or enable billing"
@@ -435,4 +600,22 @@ func parseResult(content string) (rawResult, error) {
 		return rawResult{}, errors.New("the AI returned a mark that is not a number")
 	}
 	return rawResult{Score: score, Feedback: loose.Feedback, NeedsReview: loose.NeedsReview, ReviewReason: loose.ReviewReason}, nil
+}
+
+// Explain returns the reason an AI service gave for a failed marking, in
+// words fit for the teacher (busy, rate limited, no credit, bad key), or ""
+// when the error came from elsewhere.
+func Explain(err error) string {
+	var se *serviceError
+	if errors.As(err, &se) {
+		if len(se.msg) > 300 {
+			return se.msg[:300]
+		}
+		return se.msg
+	}
+	var ne *netError
+	if errors.As(err, &ne) {
+		return "could not reach the AI service"
+	}
+	return ""
 }

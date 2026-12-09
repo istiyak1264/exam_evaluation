@@ -20,6 +20,7 @@ import (
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
 	"github.com/istiyak/exam-evaluation/internal/config"
+	"github.com/istiyak/exam-evaluation/internal/coverpdf"
 	"github.com/istiyak/exam-evaluation/internal/db"
 	"github.com/istiyak/exam-evaluation/internal/storage"
 	"github.com/istiyak/exam-evaluation/internal/store"
@@ -34,7 +35,8 @@ type harness struct {
 	sfx string
 }
 
-const testPDF = "%PDF-1.7\n1 0 obj\n<< /Type /Pages /Count 1 >>\nendobj\n/Type /Page\ntrailer\n<<>>\n%%EOF\n"
+// testPDF is a valid answer-script scan: exactly coverpdf-readable, 5 pages.
+var testPDF = string(coverpdf.BlankPDF(ScriptPages))
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
@@ -174,6 +176,29 @@ func (h *harness) fixtures(sessionToken string) (studentID, courseID string) {
 		h.t.Fatalf("course: %d %v", crsBody, b2)
 	}
 	return b1["id"].(string), b2["id"].(string)
+}
+
+// secondCourse adds another curriculum course to the session of courseID.
+func (h *harness) secondCourse(token, courseID string) string {
+	h.t.Helper()
+	var ses, code string
+	if err := h.db.QueryRow(`SELECT session_id, code FROM courses WHERE id = ?`, courseID).Scan(&ses, &code); err != nil {
+		h.t.Fatal(err)
+	}
+	_, cat := h.do("GET", "/api/course-catalog", token, nil)
+	for _, e := range cat["courses"].([]any) {
+		c := e.(map[string]any)
+		if c["code"] == code || c["placeholder"] == true {
+			continue
+		}
+		st, body := h.do("POST", "/api/courses", token, map[string]any{"catalog_id": c["id"], "session_id": ses})
+		if st != 201 {
+			h.t.Fatalf("second course: %d %v", st, body)
+		}
+		return body["id"].(string)
+	}
+	h.t.Fatal("no second course in the catalogue")
+	return ""
 }
 
 func (h *harness) uploadScript(token, courseID, studentID, code string) (int, map[string]any) {
@@ -453,8 +478,44 @@ func TestUploadValidation(t *testing.T) {
 	if st, _ := h.uploadScript(adminTok, courseID, studentID, "DUP-1"); st != 201 {
 		t.Fatalf("first upload: %d", st)
 	}
-	if st, _ := h.uploadScript(adminTok, courseID, studentID, "DUP-2"); st != 409 {
-		t.Fatalf("duplicate student: %d", st)
+	if st, body := h.uploadScript(adminTok, courseID, studentID, "DUP-2"); st != 409 ||
+		!strings.Contains(body["error"].(string), "already has a script for") {
+		t.Fatalf("duplicate student: %d %v", st, body)
+	}
+	// Reusing a code on another course is refused, and says which code.
+	other := h.secondCourse(adminTok, courseID)
+	if st, body := h.uploadScript(adminTok, other, studentID, "DUP-1"); st != 409 ||
+		!strings.Contains(body["error"].(string), "DUP-1 is already used") {
+		t.Fatalf("reused code: %d %v", st, body)
+	}
+	// The same student's script for a second course is accepted, with a
+	// generated code; the stored PDF is the cover page plus the 5 scanned pages.
+	st, body := h.uploadScript(adminTok, other, studentID, "")
+	if st != 201 {
+		t.Fatalf("second course: %d %v", st, body)
+	}
+	if pc := body["script"].(map[string]any)["page_count"]; pc != float64(ScriptPages+1) {
+		t.Fatalf("stored pages = %v", pc)
+	}
+
+	// A scan with the wrong number of pages is refused.
+	for _, n := range []int{1, 4, 6} {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		mw.WriteField("course_id", courseID)
+		mw.WriteField("student_id", studentID)
+		fw, _ := mw.CreateFormFile("file", "short.pdf")
+		fw.Write(coverpdf.BlankPDF(n))
+		mw.Close()
+		req, _ := http.NewRequest("POST", h.srv.URL+"/api/scripts", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+adminTok)
+		res, _ := http.DefaultClient.Do(req)
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 422 || !strings.Contains(string(raw), "exactly 5 pages") {
+			t.Fatalf("%d-page scan: %d %s", n, res.StatusCode, raw)
+		}
 	}
 }
 
@@ -706,5 +767,43 @@ func TestPurgePasswordIsRateLimited(t *testing.T) {
 	// Once limited, even the right password waits.
 	if st, _ := h.do("DELETE", "/api/admin/audit", adminTok, map[string]any{"password": "correct-horse-battery"}); st != 429 {
 		t.Fatalf("right password during lockout: %d", st)
+	}
+}
+
+// Optional-slot placeholders cannot be added to a session, the electives under
+// them can, and adding a course twice says which course is already there.
+func TestOptionalCoursesAndDuplicates(t *testing.T) {
+	h := newHarness(t)
+	_, adminTok := h.user(auth.RoleAdmin)
+	st, body := h.do("POST", "/api/sessions", adminTok, map[string]any{"name": "Optional " + h.sfx})
+	if st != 201 {
+		t.Fatalf("session: %d %v", st, body)
+	}
+	ses := body["id"].(string)
+
+	_, cat := h.do("GET", "/api/course-catalog", adminTok, nil)
+	ids := map[string]string{}
+	for _, e := range cat["courses"].([]any) {
+		c := e.(map[string]any)
+		ids[c["code"].(string)] = c["id"].(string)
+		if want := strings.HasPrefix(c["code"].(string), "OPTIONAL-"); c["placeholder"] != want {
+			t.Fatalf("%s: placeholder = %v, want %v", c["code"], c["placeholder"], want)
+		}
+	}
+
+	for _, slot := range []string{"OPTIONAL-I", "OPTIONAL-II"} {
+		st, body := h.do("POST", "/api/courses", adminTok, map[string]any{"catalog_id": ids[slot], "session_id": ses})
+		if st != 422 || !strings.Contains(body["error"].(string), "optional slot") {
+			t.Fatalf("%s placeholder: %d %v", slot, st, body)
+		}
+	}
+	for _, code := range []string{"CSE 4119", "CSE 4207"} {
+		if st, body := h.do("POST", "/api/courses", adminTok, map[string]any{"catalog_id": ids[code], "session_id": ses}); st != 201 {
+			t.Fatalf("elective %s: %d %v", code, st, body)
+		}
+	}
+	st, body = h.do("POST", "/api/courses", adminTok, map[string]any{"catalog_id": ids["CSE 4119"], "session_id": ses})
+	if st != 409 || body["error"] != "CSE 4119 is already a course in this session" {
+		t.Fatalf("duplicate: %d %v", st, body)
 	}
 }

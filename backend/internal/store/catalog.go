@@ -75,6 +75,12 @@ func termName(year, semester int) string {
 	return ord(year) + " Year " + ord(semester) + " Semester"
 }
 
+// isSlotPlaceholder reports whether a catalogue code is an optional slot
+// ("OPTIONAL-I", "OPTIONAL-II") rather than a course.
+func isSlotPlaceholder(code string) bool {
+	return strings.HasPrefix(strings.ToUpper(code), "OPTIONAL-")
+}
+
 // ListCourseCatalog returns the fixed curriculum in study order.
 func (s *Store) ListCourseCatalog(ctx context.Context) ([]models.CatalogCourse, error) {
 	rows, err := s.DB.QueryContext(ctx, `
@@ -92,6 +98,7 @@ func (s *Store) ListCourseCatalog(ctx context.Context) ([]models.CatalogCourse, 
 			return nil, err
 		}
 		m.Term = termName(year, semester)
+		m.Placeholder = isSlotPlaceholder(m.Code)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -108,6 +115,7 @@ func (s *Store) CatalogCourseByID(ctx context.Context, id string) (*models.Catal
 		return nil, mapErr(err)
 	}
 	m.Term = termName(year, semester)
+	m.Placeholder = isSlotPlaceholder(m.Code)
 	return &m, nil
 }
 
@@ -213,11 +221,17 @@ func (s *Store) CreateCourse(ctx context.Context, catalogID, sessionID string, i
 	if err != nil {
 		return nil, err
 	}
+	if cat.Placeholder {
+		return nil, fmt.Errorf("%w: %s is an optional slot, not a course; pick one of the courses listed under it", ErrInvalid, cat.Code)
+	}
 	id := newID()
 	if _, err := s.DB.ExecContext(ctx, `
 		INSERT INTO courses (id, code, title, credit, catalog_id, session_id, max_marks, pass_marks, instructor_id)
 		VALUES (?,?,?,?,?,?,100,40,?)`, id, cat.Code, cat.Title, cat.Credit, cat.ID, sessionID, instructor); err != nil {
-		return nil, mapErr(err)
+		if err = mapErr(err); errors.Is(err, ErrConflict) {
+			return nil, fmt.Errorf("%w: %s is already a course in this session", ErrConflict, cat.Code)
+		}
+		return nil, err
 	}
 	return s.CourseByID(ctx, id)
 }

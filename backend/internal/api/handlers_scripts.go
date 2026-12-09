@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
+	"github.com/istiyak/exam-evaluation/internal/coverpdf"
 	"github.com/istiyak/exam-evaluation/internal/grading"
 	"github.com/istiyak/exam-evaluation/internal/models"
 	"github.com/istiyak/exam-evaluation/internal/store"
@@ -78,6 +79,10 @@ func (s *Server) handleGetScript(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sc)
 }
 
+// ScriptPages is the number of pages a scanned answer script must have. The
+// stored PDF has one more: the examiner's half of the cover page in front.
+const ScriptPages = 5
+
 // handleRegisterScript ingests an anonymised PDF and binds it to a student.
 // multipart: file (PDF), course_id, student_id, optional script_code.
 func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
@@ -108,21 +113,38 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	file, hdr, err := r.FormFile("file")
+	file, _, err := r.FormFile("file")
 	if err != nil {
 		writeErr(w, http.StatusUnprocessableEntity, "a PDF file is required in field 'file'")
 		return
 	}
 	defer file.Close()
 
-	head := make([]byte, 1024)
-	n, _ := io.ReadFull(file, head)
-	head = head[:n]
-	if !bytes.HasPrefix(head, []byte("%PDF-")) {
+	// The whole scan is read once: its pages are counted from the PDF's own
+	// structure and the cover page is put in front of it before it is stored.
+	scan, err := io.ReadAll(io.LimitReader(file, s.Cfg.MaxUploadBytes+1))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "could not read the uploaded file")
+		return
+	}
+	if int64(len(scan)) > s.Cfg.MaxUploadBytes {
+		writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the PDF is larger than %d MB", s.Cfg.MaxUploadBytes>>20))
+		return
+	}
+	if !bytes.HasPrefix(scan, []byte("%PDF-")) {
 		writeErr(w, http.StatusUnprocessableEntity, "file is not a PDF (missing %PDF- header)")
 		return
 	}
-	body := io.MultiReader(bytes.NewReader(head), file)
+	scanPages, err := coverpdf.PageCount(r.Context(), scan)
+	if err != nil {
+		writeErr(w, http.StatusUnprocessableEntity, "the PDF could not be read; scan it again or save it as a new PDF")
+		return
+	}
+	if scanPages != ScriptPages {
+		writeErr(w, http.StatusUnprocessableEntity, fmt.Sprintf(
+			"an answer script must be exactly %d pages; this PDF has %d", ScriptPages, scanPages))
+		return
+	}
 
 	code := strings.TrimSpace(r.FormValue("script_code"))
 	// The code becomes part of the storage path, so only a plain name is allowed.
@@ -142,44 +164,55 @@ func (s *Server) handleRegisterScript(w http.ResponseWriter, r *http.Request) {
 	// Refuse a duplicate before touching storage, and give every upload its own
 	// object name, so a failed registration can never overwrite or delete the
 	// PDF of another script.
-	if taken, err := s.DB.ScriptTaken(r.Context(), code, courseID, studentID); err != nil {
+	if msg, err := s.DB.ScriptConflict(r.Context(), code, courseID, studentID); err != nil {
 		mapStoreErr(w, err)
 		return
-	} else if taken {
-		writeErr(w, http.StatusConflict, "that script code or (course, student) pair is already registered")
+	} else if msg != "" {
+		writeErr(w, http.StatusConflict, msg)
 		return
 	}
+
+	// Page 1 of the stored script is the examiner's half of the cover page,
+	// carrying the code and no identity.
+	doc, err := coverpdf.Prepend(r.Context(), code, scan)
+	if err != nil {
+		s.log().Error("cover page", "err", err)
+		writeErr(w, http.StatusUnprocessableEntity, "the PDF could not be read; scan it again or save it as a new PDF")
+		return
+	}
+	scanSum := sha256.Sum256(scan)
+	docSum := sha256.Sum256(doc)
+
 	key := path.Join("scripts", strings.ToLower(strings.ReplaceAll(course.Code, " ", "")),
 		code+"-"+uuid.NewString()[:8]+".pdf")
-	// Hash + page estimate on a tee so nothing is buffered twice.
-	hasher := sha256.New()
-	var counter countingWriter
-	pages := &pageCounter{}
-	mw := io.MultiWriter(hasher, &counter, pages)
-
-	if err := s.Files.Put(r.Context(), key, io.TeeReader(body, mw), hdr.Size, "application/pdf"); err != nil {
+	if err := s.Files.Put(r.Context(), key, bytes.NewReader(doc), int64(len(doc)), "application/pdf"); err != nil {
 		s.log().Error("storage put failed", "err", err)
 		writeErr(w, http.StatusInternalServerError, "could not store the PDF")
 		return
 	}
 
-	pc := pages.count()
+	pc := scanPages + 1
 	sc, err := s.DB.CreateScript(r.Context(), store.NewScript{
 		Code: code, CourseID: courseID, StudentID: studentID, PDFKey: key,
-		SHA256: hex.EncodeToString(hasher.Sum(nil)), Bytes: counter.n,
+		SHA256: hex.EncodeToString(docSum[:]), Bytes: int64(len(doc)),
 		Pages: &pc, ActorID: userFrom(r.Context()).ID,
 	})
 	if err != nil {
 		_ = s.Files.Delete(r.Context(), key)
 		if errors.Is(err, store.ErrConflict) {
-			writeErr(w, http.StatusConflict, "that script code or (course, student) pair is already registered")
+			msg, _ := s.DB.ScriptConflict(r.Context(), code, courseID, studentID)
+			if msg == "" {
+				msg = "that script code or (course, student) pair is already registered"
+			}
+			writeErr(w, http.StatusConflict, msg)
 			return
 		}
 		mapStoreErr(w, err)
 		return
 	}
 	s.audit(r, "SCRIPT_REGISTERED", "script", sc.ID, map[string]any{
-		"code": sc.Code, "sha256": hex.EncodeToString(hasher.Sum(nil)), "bytes": counter.n,
+		"code": sc.Code, "sha256": hex.EncodeToString(docSum[:]), "bytes": len(doc),
+		"scan_sha256": hex.EncodeToString(scanSum[:]), "scan_pages": scanPages,
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"script": sc, "script_code": sc.Code})
 }
@@ -188,64 +221,6 @@ var scriptCodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 func validScriptCode(code string) bool {
 	return scriptCodeRe.MatchString(code) && !strings.Contains(code, "..")
-}
-
-type countingWriter struct{ n int64 }
-
-func (c *countingWriter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
-
-// pageCounter estimates page count from "/Type /Page" tokens without a parser.
-// It keeps a short tail of the previous chunk so a token split across two
-// writes is still seen exactly once.
-type pageCounter struct {
-	tail  []byte
-	pages int
-}
-
-var pageTok = []byte("/Type")
-
-func (p *pageCounter) Write(b []byte) (int, error) {
-	buf := append(p.tail, b...)
-	// Scan all complete tokens; leave the last 16 bytes for the next chunk.
-	limit := len(buf) - 16
-	i := 0
-	for {
-		j := bytes.Index(buf[i:], pageTok)
-		if j < 0 || i+j > limit {
-			break
-		}
-		rest := bytes.TrimLeft(buf[i+j+len(pageTok):], " \r\n\t")
-		if bytes.HasPrefix(rest, []byte("/Page")) && !bytes.HasPrefix(rest, []byte("/Pages")) {
-			p.pages++
-		}
-		i += j + len(pageTok)
-	}
-	if limit < i {
-		limit = i
-	}
-	if limit < 0 {
-		limit = 0
-	}
-	p.tail = append([]byte(nil), buf[limit:]...)
-	return len(b), nil
-}
-
-func (p *pageCounter) count() int {
-	// Flush the tail: whatever is left is the end of the file.
-	tail := p.tail
-	p.tail = nil
-	for {
-		j := bytes.Index(tail, pageTok)
-		if j < 0 {
-			break
-		}
-		rest := bytes.TrimLeft(tail[j+len(pageTok):], " \r\n\t")
-		if bytes.HasPrefix(rest, []byte("/Page")) && !bytes.HasPrefix(rest, []byte("/Pages")) {
-			p.pages++
-		}
-		tail = tail[j+len(pageTok):]
-	}
-	return p.pages
 }
 
 type assignReq struct {

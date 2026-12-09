@@ -822,7 +822,7 @@ func (s *Server) queueAI(subID string) {
 		defer s.aiWG.Done()
 		slots <- struct{}{}
 		defer func() { <-slots }()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 		defer cancel()
 		res, err := s.gradeSubmission(ctx, subID)
 		if err != nil {
@@ -852,6 +852,9 @@ func aiPublicError(err error) string {
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "The AI took too long to mark this answer. Try again, or mark it yourself."
+	}
+	if why := ai.Explain(err); why != "" {
+		return "The AI service could not mark this answer: " + why + ". Try again later, or mark it yourself."
 	}
 	return "The AI service could not mark this answer. Try again later, or mark it yourself."
 }
