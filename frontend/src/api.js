@@ -1,32 +1,52 @@
 import { currentLang } from './i18n'
 
 // Thin API client: attaches the access token and refreshes once on 401.
+//
+// The access token lives only in this module's memory: it is never written to
+// localStorage, where any script on the page (an XSS payload included) could
+// read it. The refresh token never reaches JavaScript at all: the server keeps
+// it in an HttpOnly cookie that only /api/auth receives. localStorage holds
+// just a "signed in" flag, which tells a reloaded page to try a refresh and
+// lets other tabs follow sign-in and sign-out.
 
-const ACCESS = 'see.access'
-const REFRESH = 'see.refresh'
+const SESSION = 'see.session'
+// Keys of the old scheme, which kept both tokens in localStorage.
+for (const k of ['see.access', 'see.refresh']) {
+  try { localStorage.removeItem(k) } catch { /* private mode */ }
+}
+
+let accessToken = null
+
+function hasSession() {
+  try { return localStorage.getItem(SESSION) !== null } catch { return accessToken !== null }
+}
 
 export const tokens = {
   get access() {
-    return localStorage.getItem(ACCESS)
+    return accessToken
   },
-  get refresh() {
-    return localStorage.getItem(REFRESH)
+  get session() {
+    return hasSession()
   },
-  set(access, refresh) {
-    localStorage.setItem(ACCESS, access)
-    localStorage.setItem(REFRESH, refresh)
+  set(access) {
+    accessToken = access
+    try { localStorage.setItem(SESSION, '1') } catch { /* private mode */ }
   },
   // reason 'expired' tells the app the session ended on its own, not by sign-out.
   clear(reason = 'signout') {
-    const had = localStorage.getItem(REFRESH) !== null
-    localStorage.removeItem(ACCESS)
-    localStorage.removeItem(REFRESH)
+    const had = hasSession() || accessToken !== null
+    accessToken = null
+    try { localStorage.removeItem(SESSION) } catch { /* private mode */ }
     if (had) window.dispatchEvent(new CustomEvent('auth:cleared', { detail: { reason } }))
+  },
+  // Another tab signed out: forget this tab's token without a second event.
+  forget() {
+    accessToken = null
   },
 }
 
 // Key the auth provider watches for sign-in and sign-out in other tabs.
-export const REFRESH_KEY = REFRESH
+export const SESSION_KEY = SESSION
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -37,25 +57,26 @@ export class ApiError extends Error {
 
 let refreshing = null
 
+const postRefresh = () =>
+  fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' })
+
 async function refreshOnce() {
   if (!refreshing) {
     refreshing = (async () => {
-      const rt = tokens.refresh
-      if (!rt) return false
-      const res = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: rt }),
-      })
+      if (!hasSession()) return false
+      let res = await postRefresh()
+      if (!res.ok && hasSession()) {
+        // Another tab may have used the shared cookie a moment ago; the
+        // browser now holds the new one, so try once more with it.
+        await new Promise((r) => setTimeout(r, 400))
+        res = await postRefresh()
+      }
       if (!res.ok) {
-        // Another tab may have refreshed with this same token a moment ago and
-        // stored a new pair: use that instead of signing everyone out.
-        if (tokens.refresh && tokens.refresh !== rt) return true
         tokens.clear('expired')
         return false
       }
       const body = await res.json()
-      tokens.set(body.access_token, body.refresh_token)
+      tokens.set(body.access_token)
       return true
     })().finally(() => {
       setTimeout(() => {
@@ -67,6 +88,9 @@ async function refreshOnce() {
 }
 
 async function request(method, path, body, retry = true) {
+  // A reloaded page has a session but no access token in memory yet: get one
+  // first instead of sending a call that is bound to come back 401.
+  if (!accessToken && hasSession() && !path.startsWith('/api/auth/login')) await refreshOnce()
   const headers = {}
   const access = tokens.access
   if (access) headers.Authorization = `Bearer ${access}`
@@ -78,7 +102,7 @@ async function request(method, path, body, retry = true) {
     payload = JSON.stringify(body)
   }
   const res = await fetch(path, { method, headers, body: payload })
-  if (res.status === 401 && retry && tokens.refresh) {
+  if (res.status === 401 && retry && hasSession()) {
     if (await refreshOnce()) return request(method, path, body, false)
     tokens.clear('expired')
   }
@@ -100,12 +124,12 @@ async function request(method, path, body, retry = true) {
 
 export const api = {
   login: (email, password) => request('POST', '/api/auth/login', { email, password }),
-  logout: () => request('POST', '/api/auth/logout', { refresh_token: tokens.refresh }),
+  logout: () => request('POST', '/api/auth/logout'),
   me: () => request('GET', '/api/auth/me'),
   // A password change ends every session; the server sends this one new tokens.
   changePassword: async (current_password, new_password) => {
     const body = await request('POST', '/api/auth/password', { current_password, new_password })
-    if (body?.access_token) tokens.set(body.access_token, body.refresh_token)
+    if (body?.access_token) tokens.set(body.access_token)
     return body
   },
 
@@ -171,9 +195,10 @@ export const api = {
 // download fetches a file with the access token (a plain <a href> cannot send
 // the Authorization header) and hands it to the browser as a download.
 export async function download(path, filename) {
+  if (!accessToken && hasSession()) await refreshOnce()
   const send = () => fetch(path, { headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {} })
   let res = await send()
-  if (res.status === 401 && tokens.refresh && (await refreshOnce())) res = await send()
+  if (res.status === 401 && hasSession() && (await refreshOnce())) res = await send()
   if (!res.ok) {
     let msg = res.statusText
     try { msg = (await res.json())?.error ?? msg } catch { /* non-JSON */ }

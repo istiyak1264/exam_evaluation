@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/istiyak/exam-evaluation/internal/auth"
 	"github.com/istiyak/exam-evaluation/internal/models"
@@ -14,11 +15,50 @@ type loginReq struct {
 	Password string `json:"password"`
 }
 
+// tokenResp is the body of a sign-in or refresh. The refresh token is not in
+// it: it travels only in an HttpOnly cookie (refreshCookie), so page scripts,
+// an XSS payload included, can never read it, and it is not repeated in
+// response bodies that proxies and browser tools record.
 type tokenResp struct {
-	AccessToken  string   `json:"access_token"`
-	RefreshToken string   `json:"refresh_token"`
-	ExpiresIn    int      `json:"expires_in"`
-	User         selfUser `json:"user"`
+	AccessToken string   `json:"access_token"`
+	ExpiresIn   int      `json:"expires_in"`
+	User        selfUser `json:"user"`
+}
+
+// refreshCookie names the cookie that carries the refresh token. It is sent
+// only to /api/auth (refresh and sign-out), never with ordinary API calls.
+const (
+	refreshCookie     = "see_rt"
+	refreshCookiePath = "/api/auth"
+)
+
+func (s *Server) setRefreshCookie(w http.ResponseWriter, token string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     refreshCookie,
+		Value:    token,
+		Path:     refreshCookiePath,
+		Expires:  expires,
+		MaxAge:   int(time.Until(expires).Seconds()),
+		HttpOnly: true,
+		Secure:   s.Cfg.CookieSecure,
+		// Strict: no other site can make the browser send it, so the refresh
+		// and sign-out endpoints cannot be driven cross-site (CSRF).
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func (s *Server) clearRefreshCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: refreshCookie, Value: "", Path: refreshCookiePath, MaxAge: -1,
+		HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func refreshFromCookie(r *http.Request) string {
+	if c, err := r.Cookie(refreshCookie); err == nil {
+		return c.Value
+	}
+	return ""
 }
 
 func (s *Server) issue(ctx context.Context, w http.ResponseWriter, u *models.User) {
@@ -36,11 +76,11 @@ func (s *Server) issue(ctx context.Context, w http.ResponseWriter, u *models.Use
 		writeErr(w, http.StatusInternalServerError, "could not persist session")
 		return
 	}
+	s.setRefreshCookie(w, refresh, exp)
 	writeJSON(w, http.StatusOK, tokenResp{
-		AccessToken:  access,
-		RefreshToken: refresh,
-		ExpiresIn:    int(s.Cfg.AccessTTL.Seconds()),
-		User:         selfView(u),
+		AccessToken: access,
+		ExpiresIn:   int(s.Cfg.AccessTTL.Seconds()),
+		User:        selfView(u),
 	})
 }
 
@@ -89,16 +129,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.issue(r.Context(), w, &row.User)
 }
 
-type refreshReq struct {
-	RefreshToken string `json:"refresh_token"`
-}
-
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
-	var req refreshReq
-	if !decode(w, r, &req) {
+	raw := refreshFromCookie(r)
+	if raw == "" {
+		writeErr(w, http.StatusUnauthorized, "session expired, sign in again")
 		return
 	}
-	u, err := s.DB.RotateRefresh(r.Context(), auth.HashToken(req.RefreshToken))
+	u, err := s.DB.RotateRefresh(r.Context(), auth.HashToken(raw))
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "session expired, sign in again")
 		return
@@ -107,10 +144,10 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	var req refreshReq
-	if err := decodeQuiet(r, &req); err == nil && req.RefreshToken != "" {
-		s.DB.RevokeRefresh(r.Context(), auth.HashToken(req.RefreshToken))
+	if raw := refreshFromCookie(r); raw != "" {
+		s.DB.RevokeRefresh(r.Context(), auth.HashToken(raw))
 	}
+	s.clearRefreshCookie(w)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "signed out"})
 }
 

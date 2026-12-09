@@ -75,7 +75,14 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy",
-			"default-src 'self'; frame-ancestors 'self'; object-src 'self'; img-src 'self' data:")
+			"default-src 'self'; frame-ancestors 'self'; object-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		if s.Cfg != nil && s.Cfg.Env == "production" {
+			// Production is served over HTTPS only; never fall back to HTTP.
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -134,13 +141,28 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 
 func (s *Server) requestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A caller's own id is echoed back only when it is a plain token, so
+		// the header cannot be used to reflect arbitrary text into responses
+		// and logs.
 		id := r.Header.Get("X-Request-Id")
-		if id == "" || len(id) > 64 {
+		if !validRequestID(id) {
 			id = uuid.NewString()[:8]
 		}
 		w.Header().Set("X-Request-Id", id)
 		next.ServeHTTP(w, r.WithContext(contextWith(r.Context(), ctxReqID, id)))
 	})
+}
+
+func validRequestID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 // loginLimiter is a small in-memory token bucket per email+IP.

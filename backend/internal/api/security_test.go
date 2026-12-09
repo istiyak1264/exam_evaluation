@@ -30,23 +30,23 @@ func TestPasswordChangeRevokesSessions(t *testing.T) {
 
 	// Admin resets the password: the old refresh token must die.
 	_, b := h.login(email, "correct-horse-battery")
-	stolen := b["refresh_token"].(string)
+	stolen := h.lastRefresh
 	if st, _ := h.do("PATCH", "/api/users/"+u.ID, adminTok, map[string]any{"password": "brand-new-password-1"}); st != 200 {
 		t.Fatalf("reset: %d", st)
 	}
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": stolen}); st != 401 {
+	if st, _ := h.refresh(stolen); st != 401 {
 		t.Fatalf("refresh token survived an admin password reset: %d", st)
 	}
 
 	// The user changes their own password: other sessions must die too.
 	_, b = h.login(email, "brand-new-password-1")
-	stolen = b["refresh_token"].(string)
+	stolen = h.lastRefresh
 	access := b["access_token"].(string)
 	if st, _ := h.do("POST", "/api/auth/password", access, map[string]any{
 		"current_password": "brand-new-password-1", "new_password": "another-password-22"}); st != 200 {
 		t.Fatalf("change: %d", st)
 	}
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": stolen}); st != 401 {
+	if st, _ := h.refresh(stolen); st != 401 {
 		t.Fatalf("refresh token survived a password change: %d", st)
 	}
 }

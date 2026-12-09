@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -54,22 +57,22 @@ func TestRefreshTokenReuseEndsAllSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, b := h.login(email, "correct-horse-battery")
-	stolen := b["refresh_token"].(string)
-	st, b := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": stolen})
+	h.login(email, "correct-horse-battery")
+	stolen := h.lastRefresh
+	st, _ := h.refresh(stolen)
 	if st != 200 {
 		t.Fatalf("first refresh: %d", st)
 	}
-	current := b["refresh_token"].(string)
+	current := h.lastRefresh
 
 	// Within the grace period a second use is refused but harmless.
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": stolen}); st != 401 {
+	if st, _ := h.refresh(stolen); st != 401 {
 		t.Fatalf("reused token accepted: %d", st)
 	}
-	if st, b2 := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": current}); st != 200 {
+	if st, _ := h.refresh(current); st != 200 {
 		t.Fatalf("a tab race ended the session: %d", st)
 	} else {
-		current = b2["refresh_token"].(string)
+		current = h.lastRefresh
 	}
 
 	// Later, the old token coming back is theft: the owner's session ends too.
@@ -77,10 +80,10 @@ func TestRefreshTokenReuseEndsAllSessions(t *testing.T) {
 		`UPDATE refresh_tokens SET revoked_at = NOW(6) - INTERVAL 5 MINUTE WHERE user_id = ? AND revoked_at IS NOT NULL`, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": stolen}); st != 401 {
+	if st, _ := h.refresh(stolen); st != 401 {
 		t.Fatalf("stolen token accepted: %d", st)
 	}
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": current}); st != 401 {
+	if st, _ := h.refresh(current); st != 401 {
 		t.Fatalf("session survived the reuse of a stolen refresh token: %d", st)
 	}
 }
@@ -433,4 +436,97 @@ func TestResponsesDiscloseNoInternals(t *testing.T) {
 	test := sv["test"].(map[string]any)
 	forbid("student test", test, "course_id", "session_id", "model_answer")
 	forbid("student answer", test["my_submission"].(map[string]any), "student_id", "test_id", "ai_status", "ai_flagged", "student_no")
+}
+
+// What a proxy such as Burp or Postman records of a sign-in: the refresh token
+// is never in a response body, only in an HttpOnly, SameSite=Strict cookie
+// scoped to /api/auth; sign-out clears it; and the replies carry the security
+// headers and no reflected input.
+func TestSessionCookieAndHeaders(t *testing.T) {
+	h := newHarness(t)
+	email := "cookie-" + h.sfx + "@uni.test"
+	hash, _ := auth.HashPassword("correct-horse-battery")
+	if _, err := h.api.DB.CreateUser(context.Background(), email, hash, "Cookie", "EVALUATOR"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{"email": email, "password": "correct-horse-battery"})
+	req, _ := http.NewRequest("POST", h.srv.URL+"/api/auth/login", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Request-Id", "<script>alert(1)</script>")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("login: %d %s", res.StatusCode, raw)
+	}
+	var body map[string]any
+	_ = json.Unmarshal(raw, &body)
+	if _, ok := body["refresh_token"]; ok {
+		t.Error("refresh token is in the login response body")
+	}
+	if body["access_token"] == nil || body["access_token"] == "" {
+		t.Error("access token missing")
+	}
+	var rt *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == refreshCookie {
+			rt = c
+		}
+	}
+	if rt == nil || rt.Value == "" {
+		t.Fatal("no refresh cookie set")
+	}
+	if !rt.HttpOnly || rt.SameSite != http.SameSiteStrictMode || rt.Path != refreshCookiePath {
+		t.Errorf("refresh cookie not locked down: %+v", rt)
+	}
+	if id := res.Header.Get("X-Request-Id"); strings.ContainsAny(id, "<>()") {
+		t.Errorf("request id reflected: %q", id)
+	}
+	for _, hd := range []string{"X-Content-Type-Options", "Content-Security-Policy", "Referrer-Policy",
+		"Permissions-Policy", "Cross-Origin-Resource-Policy", "Cache-Control"} {
+		if res.Header.Get(hd) == "" {
+			t.Errorf("missing header %s", hd)
+		}
+	}
+	if s := res.Header.Get("Server"); s != "" {
+		t.Errorf("Server header discloses %q", s)
+	}
+
+	// A refresh without the cookie (a body token, say) is refused.
+	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": rt.Value}); st != 401 {
+		t.Errorf("refresh accepted without the cookie: %d", st)
+	}
+
+	// Sign-out revokes the token and clears the cookie.
+	req, _ = http.NewRequest("POST", h.srv.URL+"/api/auth/logout", nil)
+	req.AddCookie(rt)
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	cleared := false
+	for _, c := range res.Cookies() {
+		if c.Name == refreshCookie && c.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Error("sign-out did not clear the refresh cookie")
+	}
+	if st, _ := h.refresh(rt.Value); st != 401 {
+		t.Errorf("refresh token survived sign-out: %d", st)
+	}
+
+	// An over-long password is refused in plain words, not bcrypt's.
+	_, adminTok := h.user(auth.RoleAdmin)
+	st, eb := h.do("POST", "/api/users", adminTok, map[string]any{
+		"email": "long-" + h.sfx + "@uni.test", "full_name": "Long", "role": "EVALUATOR",
+		"password": strings.Repeat("p", 80)})
+	if st != 422 || strings.Contains(fmt.Sprint(eb["error"]), "bcrypt") {
+		t.Errorf("long password: %d %v", st, eb)
+	}
 }

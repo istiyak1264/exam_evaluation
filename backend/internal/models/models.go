@@ -99,7 +99,7 @@ type Script struct {
 	RegistrationNo *string    `json:"registration_no,omitempty"`
 	SessionName    string     `json:"session"`
 	PageCount      *int       `json:"page_count,omitempty"`
-	PDFBytes       int64      `json:"pdf_bytes"`
+	PDFBytes       int64      `json:"-"` // storage detail, not shown anywhere
 	Marks          []Mark     `json:"marks"`
 	FinalMarks     *float64   `json:"final_marks,omitempty"`
 	Gap            *float64   `json:"gap,omitempty"`
@@ -207,7 +207,7 @@ type ClassSubmission struct {
 	AIFeedback      *string    `json:"ai_feedback,omitempty"`
 	AIFlagged       bool       `json:"ai_flagged,omitempty"`
 	AIError         *string    `json:"ai_error,omitempty"`
-	AIModel         *string    `json:"ai_model,omitempty"`
+	AIModel         *string    `json:"-"` // which AI service marked it stays server-side
 	AIEvaluatedAt   *time.Time `json:"ai_evaluated_at,omitempty"`
 	TeacherScore    *float64   `json:"teacher_score,omitempty"`
 	TeacherFeedback *string    `json:"teacher_feedback,omitempty"`

@@ -58,6 +58,10 @@ func HashPassword(pw string) (string, error) {
 	if len(pw) < 10 {
 		return "", errors.New("password must be at least 10 characters")
 	}
+	// bcrypt reads at most 72 bytes; its own error would name the library.
+	if len(pw) > 72 {
+		return "", errors.New("password must be at most 72 characters")
+	}
 	b, err := bcrypt.GenerateFromPassword([]byte(pw), 12)
 	return string(b), err
 }

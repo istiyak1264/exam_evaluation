@@ -91,11 +91,30 @@ func Load() (*Config, error) {
 		// the source code would let anyone sign an administrator's token.
 		c.JWTSecret = []byte(randomSecret())
 	}
+	if c.Env == "production" {
+		// The values shipped in .env.example are public; a deployment that
+		// kept them could be signed into by anyone who has read the repo.
+		if string(c.JWTSecret) == exampleJWTSecret {
+			return nil, errors.New("JWT_SECRET is the example value from .env.example; generate a new one")
+		}
+		if c.BootstrapPass == exampleAdminPassword {
+			return nil, errors.New("BOOTSTRAP_ADMIN_PASSWORD is the example value from .env.example; choose a new one")
+		}
+		if !c.CookieSecure {
+			return nil, errors.New("COOKIE_SECURE must be true in production (the session cookie must only travel over HTTPS)")
+		}
+	}
 	if c.StorageDriver == "s3" && c.S3Bucket == "" {
 		return nil, errors.New("S3_BUCKET is required when STORAGE_DRIVER=s3")
 	}
 	return c, nil
 }
+
+// Example values from .env.example, refused in production.
+const (
+	exampleJWTSecret     = "local-dev-secret-change-me-0123456789abcdef"
+	exampleAdminPassword = "change-me-please"
+)
 
 func randomSecret() string {
 	b := make([]byte, 48)

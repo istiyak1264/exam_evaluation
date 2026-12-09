@@ -917,6 +917,7 @@ func deref(p *string) string {
 
 func redactTestForStudent(t *models.ClassTest) {
 	t.ModelAnswer = nil
+	t.CreatedByName = nil
 	t.CourseID, t.SessionID = "", ""
 	t.Submissions, t.Evaluated = 0, 0
 }

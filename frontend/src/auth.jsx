@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { api, REFRESH_KEY, tokens } from './api'
+import { api, SESSION_KEY, tokens } from './api'
 import { toast } from './components/toast'
 
 const AuthContext = createContext(null)
@@ -9,7 +9,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (!tokens.access && !tokens.refresh) { setLoading(false); return }
+    if (!tokens.access && !tokens.session) { setLoading(false); return }
     api.me()
       .then((r) => setUser(r.user))
       // A rejected session is cleared by the API client; a network error keeps
@@ -29,8 +29,8 @@ export function AuthProvider({ children }) {
     }
     // Signing in or out in another tab applies here too.
     const onStorage = (e) => {
-      if (e.key !== REFRESH_KEY && e.key !== null) return
-      if (!e.newValue) setUser(null)
+      if (e.key !== SESSION_KEY && e.key !== null) return
+      if (!e.newValue) { tokens.forget(); setUser(null) }
       else api.me().then((r) => setUser(r.user)).catch(() => {})
     }
     window.addEventListener('auth:cleared', onCleared)
@@ -43,7 +43,7 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(async (email, password) => {
     const res = await api.login(email, password)
-    tokens.set(res.access_token, res.refresh_token)
+    tokens.set(res.access_token)
     setUser(res.user)
   }, [])
 

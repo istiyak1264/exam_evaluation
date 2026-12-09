@@ -33,6 +33,8 @@ type harness struct {
 	api *Server
 	dir string
 	sfx string
+	// lastRefresh is the refresh token from the last see_rt cookie a reply set.
+	lastRefresh string
 }
 
 // testPDF is a valid answer-script scan: exactly coverpdf-readable, 5 pages.
@@ -114,11 +116,41 @@ func (h *harness) do(method, path, token string, body any) (int, map[string]any)
 		h.t.Fatal(err)
 	}
 	defer res.Body.Close()
+	for _, c := range res.Cookies() {
+		if c.Name == refreshCookie {
+			h.lastRefresh = c.Value
+		}
+	}
 	out := map[string]any{}
 	raw, _ := io.ReadAll(res.Body)
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &out)
 	}
+	return res.StatusCode, out
+}
+
+// refresh presents a refresh token the way a browser does: in the cookie.
+func (h *harness) refresh(token string) (int, map[string]any) {
+	h.t.Helper()
+	req, err := http.NewRequest("POST", h.srv.URL+"/api/auth/refresh", nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: refreshCookie, Value: token})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	h.lastRefresh = ""
+	for _, c := range res.Cookies() {
+		if c.Name == refreshCookie {
+			h.lastRefresh = c.Value
+		}
+	}
+	out := map[string]any{}
+	raw, _ := io.ReadAll(res.Body)
+	_ = json.Unmarshal(raw, &out)
 	return res.StatusCode, out
 }
 
@@ -222,6 +254,11 @@ func (h *harness) uploadScript(token, courseID, studentID, code string) (int, ma
 		h.t.Fatal(err)
 	}
 	defer res.Body.Close()
+	for _, c := range res.Cookies() {
+		if c.Name == refreshCookie {
+			h.lastRefresh = c.Value
+		}
+	}
 	out := map[string]any{}
 	raw, _ := io.ReadAll(res.Body)
 	_ = json.Unmarshal(raw, &out)
@@ -248,15 +285,15 @@ func TestLoginAndRefresh(t *testing.T) {
 	if st != 200 {
 		t.Fatalf("login: %d %v", st, body)
 	}
-	refresh := body["refresh_token"].(string)
+	refresh := h.lastRefresh
 	if refresh == "" || body["access_token"] == "" {
 		t.Fatal("tokens missing")
 	}
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": refresh}); st != 200 {
+	if st, _ := h.refresh(refresh); st != 200 {
 		t.Fatalf("refresh: %d", st)
 	}
 	// Rotation invalidates the old refresh token.
-	if st, _ := h.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": refresh}); st != 401 {
+	if st, _ := h.refresh(refresh); st != 401 {
 		t.Fatalf("reused refresh token accepted: %d", st)
 	}
 }
